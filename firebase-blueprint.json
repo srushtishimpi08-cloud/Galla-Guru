@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "Shopkeeper business profile and location metadata synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ownerPhone": { "type": "string", "pattern": "^[0-9]{10}$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "shopPhone": { "type": "string", "maxLength": 20 },
+        "placeId": { "type": "string", "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "shopType": { "type": "string", "enum": ["kirana", "clothing", "medical", "electronics", "other"] },
+        "language": { "type": "string", "enum": ["en", "hi", "mr"] },
+        "mfaEnabled": { "type": "boolean" },
+        "syncVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerName", "ownerPhone", "shopName", "address", "lat", "lng", "shopType", "language", "syncVersion", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Stock item tracked for a shop.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "pcs", "packet", "litre", "box", "strip"] },
+        "size": { "type": "string", "maxLength": 32 },
+        "reorderLevel": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "syncVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "name", "category", "quantity", "unit", "reorderLevel", "costPrice", "sellingPrice", "supplierName", "syncVersion", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "UPI or cash customer sale transaction.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerId": { "type": "string", "maxLength": 64 },
+        "upiApp": { "type": "string", "enum": ["PhonePe", "GPay", "Paytm", "BHIM", "Other", "Cash"] },
+        "itemSummary": { "type": "string", "maxLength": 200 },
+        "source": { "type": "string", "enum": ["demo", "csv", "ocr", "manual", "assistant"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "timestamp", "amount", "customerName", "customerId", "upiApp", "itemSummary", "source", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operational or supplier payment expense.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 30 },
+        "category": { "type": "string", "enum": ["Supplier", "Rent", "Electricity", "Staff", "Transport", "Other"] },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "date", "category", "amount", "note", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Vendor or wholesaler supplying goods to the shop.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "itemsSupplied": { "type": "array", "description": "Up to 20 supplied item names." },
+        "typicalDeliveryTime": { "type": "string", "maxLength": 60 },
+        "inviteToken": { "type": "string", "maxLength": 128 },
+        "connectionStatus": { "type": "string", "enum": ["Invited", "Connected", "Offline"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "name", "phone", "itemsSupplied", "createdAt", "updatedAt"]
+    },
+    "DeliveryOrder": {
+      "title": "DeliveryOrder",
+      "description": "Scheduled or completed supplier delivery order.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "pcs", "packet", "litre", "box", "strip"] },
+        "amount": { "type": "number" },
+        "expectedDate": { "type": "string", "maxLength": 30 },
+        "originalDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Dispatched", "Delivered", "Delayed", "CounterProposed"] },
+        "reason": { "type": "string", "maxLength": 200 },
+        "proposedDate": { "type": "string", "maxLength": 30 },
+        "proposedQuantity": { "type": "number" },
+        "proposedAmount": { "type": "number" },
+        "proposalNote": { "type": "string", "maxLength": 240 },
+        "receivedQuantity": { "type": "number" },
+        "updatedBy": { "type": "string", "enum": ["shopkeeper", "supplier"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "supplierId", "supplierName", "itemName", "quantity", "unit", "amount", "expectedDate", "status", "createdAt", "updatedAt"]
+    },
+    "OrderChatMessage": {
+      "title": "OrderChatMessage",
+      "description": "In-app chat message tied to a supplier delivery order.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["shopkeeper", "supplier"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "orderId", "supplierId", "senderRole", "senderName", "text", "timestamp", "createdAt"]
+    },
+    "AlertDismissal": {
+      "title": "AlertDismissal",
+      "description": "Dismissed alert state per shop.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alertKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "alertKey", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Shop profile documents owned by an authenticated user."
+    },
+    "/shops/{shopId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Inventory items belonging to the shop."
+    },
+    "/shops/{shopId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "UPI and cash sales transactions belonging to the shop."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Recorded shop expenses."
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Shop suppliers directory."
+    },
+    "/shops/{shopId}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/DeliveryOrder" },
+      "description": "Supplier delivery orders."
+    },
+    "/shops/{shopId}/orderMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/OrderChatMessage" },
+      "description": "In-app chat messages tied to supplier orders."
+    },
+    "/shops/{shopId}/dismissedAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertDismissal" },
+      "description": "Alert keys dismissed by the shop owner."
+    }
+  }
+}

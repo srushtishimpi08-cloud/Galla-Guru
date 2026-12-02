@@ -1,0 +1,6 @@
+{
+  "name": "Galla Guru",
+  "description": "AI-powered business dashboard for small shopkeepers in India — UPI analytics, inventory, supplier deliveries, and multilingual Guru Assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
