@@ -3,9 +3,67 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Baloo 2', 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --gg-canvas: #fffdf8;
+    --gg-surface: #ffffff;
+    --gg-surface-muted: #fef9ee;
+    --gg-accent: #d97706;
+    --gg-accent-soft: #fef3c7;
+    --gg-kunku: #c1272d;
+  }
+
+  .dark {
+    --gg-canvas: #090d16;
+    --gg-surface: #0f172a;
+    --gg-surface-muted: #1e293b;
+  }
+
+  [data-store-theme="kirana"] {
+    --gg-canvas: #fffdf5;
+    --gg-surface: #ffffff;
+    --gg-surface-muted: #fffbeb;
+    --gg-accent: #d97706;
+    --gg-accent-soft: #fef3c7;
+    --gg-kunku: #b91c1c;
+  }
+
+  .dark [data-store-theme="kirana"] {
+    --gg-canvas: #12100d;
+    --gg-surface: #1b1814;
+    --gg-surface-muted: #26211a;
+  }
+
+  [data-store-theme="clothing"] {
+    --gg-canvas: #faf8f5;
+    --gg-surface: #ffffff;
+    --gg-surface-muted: #f5f0fa;
+    --gg-accent: #0f4c5c;
+    --gg-accent-soft: #ede9fe;
+    --gg-kunku: #831843;
+  }
+
+  .dark [data-store-theme="clothing"] {
+    --gg-canvas: #100e16;
+    --gg-surface: #181423;
+    --gg-surface-muted: #221c31;
+  }
+
+  [data-store-theme="classic"] {
+    --gg-canvas: #fffdf9;
+    --gg-surface: #ffffff;
+    --gg-surface-muted: #fefce8;
+    --gg-accent: #b45309;
+    --gg-accent-soft: #fef3c7;
+    --gg-kunku: #c1272d;
+  }
+
+  .dark [data-store-theme="classic"] {
+    --gg-canvas: #0b1120;
+    --gg-surface: #111827;
+    --gg-surface-muted: #1e293b;
   }
 
   html {
@@ -20,6 +78,35 @@
   .font-mono, .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Subtle CSS/SVG Paithani & Haldi-Kunku Border Strips */
+.gg-paithani-strip {
+  height: 4px;
+  width: 100%;
+  background-image:
+    linear-gradient(90deg, #f2a900 0%, #f2a900 35%, #c1272d 35%, #c1272d 65%, #f2a900 65%, #f2a900 100%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.28) 0 4px, transparent 4px 8px);
+  background-blend-mode: overlay;
+}
+
+[data-store-theme="clothing"] .gg-paithani-strip {
+  height: 4px;
+  background-image:
+    linear-gradient(90deg, #0f4c5c 0%, #6b21a8 45%, #d4af37 50%, #831843 55%, #0f4c5c 100%);
+}
+
+[data-store-theme="kirana"] .gg-paithani-strip {
+  height: 4px;
+  background-image:
+    linear-gradient(90deg, #f2a900 0%, #d97706 32%, #c1272d 50%, #d97706 68%, #f2a900 100%);
+}
+
+.gg-zari-hairline {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent 0%, #d4af37 25%, #f2a900 50%, #d4af37 75%, transparent 100%);
+  opacity: 0.7;
 }
 
 @media (prefers-reduced-motion: reduce) {

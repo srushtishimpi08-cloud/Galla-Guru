@@ -504,8 +504,8 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
 
   // Demo OTP state
   const [otpRequested, setOtpRequested] = useState(false);
-  const [demoOtp] = useState('4829');
-  const [otpInput, setOtpInput] = useState('4829');
+  const [demoOtp] = useState('123456');
+  const [otpInput, setOtpInput] = useState('123456');
   const [otpVerified, setOtpVerified] = useState(Boolean(initialDraft.current.otpVerified));
 
   // Step 2: Shop location
@@ -715,10 +715,11 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
-      <header className="w-full border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#FFFDF8] dark:bg-slate-950 flex flex-col">
+      <div className="gg-paithani-strip" />
+      <header className="w-full border-b border-amber-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 font-display font-bold text-lg text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
-          <span className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center">
+          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F2A900] to-[#C1272D] text-white flex items-center justify-center">
             <Store className="w-4 h-4" />
           </span>
           <span>{t.appName}</span>
@@ -1059,23 +1060,23 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
               </div>
 
               {otpRequested && !otpVerified && (
-                <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
                       {t.demoOtpTitle}
                     </p>
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400">
-                      Code: {demoOtp}
+                    <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300">
+                      Demo code: {demoOtp}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400">{t.demoOtpSubtitle}</p>
                   <input
                     type="text"
                     inputMode="numeric"
-                    maxLength={4}
+                    maxLength={6}
                     value={otpInput}
-                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    className="w-36 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-40 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               )}
@@ -1212,21 +1213,34 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(['kirana', 'clothing', 'medical', 'electronics', 'other'] as ShopType[]).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setShopType(type)}
-                    className={`flex items-center justify-between px-4 py-4 rounded-xl border text-left transition-all cursor-pointer ${
-                      shopType === type
-                        ? 'border-blue-700 bg-blue-50/70 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 ring-1 ring-blue-700'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="text-sm font-semibold">{t.shopTypes[type]}</span>
-                    {shopType === type && <Check className="w-4 h-4 text-blue-700 dark:text-blue-400" />}
-                  </button>
-                ))}
+                {(['kirana', 'clothing', 'medical', 'electronics', 'other'] as ShopType[]).map((type) => {
+                  const themeHint =
+                    type === 'kirana'
+                      ? 'Puneri Kirana theme (Kesari & Khata)'
+                      : type === 'clothing'
+                      ? 'Sleek Paithani theme (Teal & Zari)'
+                      : 'Puneri Classic clean theme';
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setShopType(type)}
+                      className={`flex items-center justify-between px-4 py-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        shopType === type
+                          ? 'border-amber-600 bg-amber-50/80 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 ring-1 ring-amber-600'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div>
+                        <span className="block text-sm font-semibold">{t.shopTypes[type]}</span>
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {themeHint}
+                        </span>
+                      </div>
+                      {shopType === type && <Check className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="pt-2 flex items-center justify-between gap-3">

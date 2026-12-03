@@ -2812,6 +2812,129 @@ app.post('/api/guru/chat', async (req, res) => {
   }
 });
 
+app.post('/api/guru/tips', async (req, res) => {
+  try {
+    const body = req.body as {
+      state?: ShopState;
+      analytics?: Record<string, unknown>;
+      language?: Language;
+    };
+    const state = body.state;
+    const lang: Language = body.language || state?.shop?.language || 'en';
+    if (!state) {
+      res.status(400).json({ error: 'Shop state is required.' });
+      return;
+    }
+
+    const computed = computeShopAnalytics(
+      state.transactions || [],
+      state.expenses || [],
+      state.inventory || [],
+      state.deliveries || [],
+      lang
+    );
+
+    const lowItem =
+      state.inventory.find((i) => i.quantity <= 0) ||
+      state.inventory.find((i) => i.quantity <= i.reorderLevel) ||
+      state.inventory[0];
+
+    const fallbackTips = [
+      {
+        category: 'restock',
+        title: lowItem ? `Restock ${lowItem.name} before ${computed.peakDayLabel}` : 'Restock fast movers early',
+        detail: lowItem
+          ? `Currently ${lowItem.quantity} ${lowItem.unit} left. Reorder via ${lowItem.supplierName} ahead of peak demand.`
+          : 'Keep fast-moving staples buffered before weekend rush.',
+      },
+      {
+        category: 'promo',
+        title: `Boost ${computed.peakHoursLabel} basket size`,
+        detail: `Bundle slow movers with daily sellers during ${computed.peakHoursLabel} (${computed.peakDayLabel} peak).`,
+      },
+      {
+        category: 'bestseller',
+        title: `${computed.repeatCustomers} repeat buyers · ₹${computed.averageBill} avg bill`,
+        detail: `₹${computed.salesProtectedThisMonth.toLocaleString('en-IN')} in sales protected this month via early PO & delay tracking.`,
+      },
+    ];
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.json({ tips: fallbackTips });
+      return;
+    }
+
+    const langDesc =
+      lang === 'hi'
+        ? 'Hindi (Devanagari)'
+        : lang === 'mr'
+        ? 'Marathi (Devanagari)'
+        : lang === 'hinglish'
+        ? 'Hinglish'
+        : 'English';
+
+    const prompt =
+      `You are Galla Guru, advisor for "${state.shop.shopName}" (${state.shop.shopType}).\n` +
+      `Write exactly 3 concise, practical business tips in ${langDesc} grounded ONLY in these numbers:\n` +
+      `- Today's UPI: ₹${computed.todayEarnings}, This month: ₹${computed.thisMonthRevenue}, Profit: ₹${computed.estimatedProfit}\n` +
+      `- Sales protected this month: ₹${computed.salesProtectedThisMonth}\n` +
+      `- Peak hours: ${computed.peakHoursLabel}, Peak day: ${computed.peakDayLabel}, Avg bill: ₹${computed.averageBill}, Repeat customers: ${computed.repeatCustomers}\n` +
+      `- Low/out stock items: ${state.inventory.filter((i) => i.quantity <= i.reorderLevel).map((i) => `${i.name} (${i.quantity} ${i.unit}, supplier ${i.supplierName})`).join(', ') || 'None'}\n` +
+      `- Pending/delayed deliveries: ${state.deliveries.filter((d) => d.status !== 'Delivered').slice(0, 5).map((d) => `${d.itemName} (${d.status}, ${d.expectedDate})`).join(', ') || 'None'}\n` +
+      `Tips should cover: (1) restock before rush, (2) slow-day/peak-hour promo idea, (3) top sellers/repeat customers.`;
+
+    const response = await ai.models.generateContent({
+      model: MODEL_ID,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              category: { type: Type.STRING, enum: ['restock', 'promo', 'bestseller'] },
+              title: { type: Type.STRING },
+              detail: { type: Type.STRING },
+            },
+            required: ['category', 'title', 'detail'],
+          },
+        },
+      },
+    });
+
+    const rawText = (response.text || '').trim();
+    const parsed = rawText ? JSON.parse(rawText) : null;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      res.json({ tips: parsed.slice(0, 3) });
+      return;
+    }
+    res.json({ tips: fallbackTips });
+  } catch (err) {
+    console.warn('Guru tips fallback used:', err instanceof Error ? err.message : err);
+    res.json({
+      tips: [
+        {
+          category: 'restock',
+          title: 'Check low-stock items before weekend rush',
+          detail: 'Auto-drafted POs are ready in your Wholesaler Stock Request card.',
+        },
+        {
+          category: 'promo',
+          title: 'Evening bundle promo',
+          detail: 'Pair slow-moving stock with high-velocity snacks/tea during 6–9 PM.',
+        },
+        {
+          category: 'bestseller',
+          title: 'Keep top UPI sellers stocked',
+          detail: 'Confirm incoming digital bills in one tap as soon as goods arrive.',
+        },
+      ],
+    });
+  }
+});
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     process.env.DISABLE_HMR = process.env.DISABLE_HMR || 'true';

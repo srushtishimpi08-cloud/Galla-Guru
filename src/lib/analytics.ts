@@ -231,6 +231,42 @@ export function computeShopAnalytics(
   const lowStockItems = inventory.filter((item) => item.quantity > 0 && item.quantity <= item.reorderLevel);
   const outOfStockCount = inventory.filter((item) => item.quantity <= 0).length;
 
+  // Deterministic "Sales protected by Galla Guru this month"
+  // 1) Stockouts avoided: low/out-of-stock SKUs with an active PO or auto-drafted reorder or incoming digital invoice
+  let stockoutsAvoidedCount = 0;
+  let stockoutsAvoidedValue = 0;
+  for (const item of inventory) {
+    const firstWord = item.name.toLowerCase().split(/[\s(]/)[0];
+    const hasActivePo = deliveries.some(
+      (d) =>
+        d.status !== 'Delivered' &&
+        (d.itemName.toLowerCase() === item.name.toLowerCase() ||
+          (firstWord.length >= 3 && d.itemName.toLowerCase().includes(firstWord)))
+    );
+    const hasIncomingInvoice = (item.incomingQty || 0) > 0;
+    const isAtRisk = item.quantity <= item.reorderLevel;
+    if ((isAtRisk && hasActivePo) || hasIncomingInvoice) {
+      stockoutsAvoidedCount += 1;
+      const unitsProtected = Math.max(4, Math.min(item.reorderLevel || 8, 12));
+      const sellPrice = item.sellingPrice > 0 ? item.sellingPrice : 65;
+      stockoutsAvoidedValue += Math.round(unitsProtected * sellPrice * 0.65);
+    }
+  }
+
+  // 2) Delays caught early: delayed / counter-proposed / preponed shifts flagged with backup or schedule alert
+  let delaysCaughtCount = 0;
+  let delaysCaughtValue = 0;
+  for (const d of deliveries) {
+    if (d.status === 'Delayed' || d.status === 'CounterProposed') {
+      delaysCaughtCount += 1;
+      const gapDays = d.stockoutRiskDuringDelay?.gapDays ?? 1.5;
+      const dailyAtRisk = Math.max(250, Math.round((d.amount || 1200) * 0.45));
+      delaysCaughtValue += Math.round(dailyAtRisk + gapDays * Math.max(150, averageBill || 180));
+    }
+  }
+
+  const salesProtectedThisMonth = Math.round(stockoutsAvoidedValue + delaysCaughtValue);
+
   const smartAdvice = buildSmartAdvice(
     inventory,
     deliveries,
@@ -250,6 +286,13 @@ export function computeShopAnalytics(
     totalSales: Math.round(totalSales),
     totalExpenses: Math.round(totalExpenses),
     estimatedProfit: Math.round(estimatedProfit),
+    salesProtectedThisMonth,
+    salesProtectedBreakdown: {
+      stockoutsAvoidedValue: Math.round(stockoutsAvoidedValue),
+      delaysCaughtValue: Math.round(delaysCaughtValue),
+      stockoutsAvoidedCount,
+      delaysCaughtCount,
+    },
     uniqueCustomers,
     repeatCustomers,
     averageBill,
@@ -265,6 +308,54 @@ export function computeShopAnalytics(
     outOfStockCount,
     smartAdvice,
   };
+}
+
+export interface CategorizedDeliveries {
+  arrivingToday: DeliveryOrder[];
+  postponed: DeliveryOrder[];
+  preponed: DeliveryOrder[];
+  upcoming: DeliveryOrder[];
+}
+
+export function categorizeDeliveries(
+  deliveries: DeliveryOrder[],
+  todayKey: string = toDateKey(new Date())
+): CategorizedDeliveries {
+  const arrivingToday: DeliveryOrder[] = [];
+  const postponed: DeliveryOrder[] = [];
+  const preponed: DeliveryOrder[] = [];
+  const upcoming: DeliveryOrder[] = [];
+
+  for (const d of deliveries) {
+    if (d.status === 'Delivered') continue;
+
+    const isPostponed =
+      d.status === 'Delayed' ||
+      Boolean(d.originalDate && d.expectedDate > d.originalDate) ||
+      Boolean(d.proposedDate && d.proposedDate > d.expectedDate) ||
+      d.expectedDate < todayKey;
+
+    const isPreponed =
+      !isPostponed &&
+      (Boolean(d.originalDate && d.expectedDate < d.originalDate) ||
+        Boolean(d.proposedDate && d.proposedDate < d.expectedDate));
+
+    const isToday =
+      d.expectedDate === todayKey ||
+      d.status === 'OutForDelivery';
+
+    if (isPostponed) {
+      postponed.push(d);
+    } else if (isPreponed) {
+      preponed.push(d);
+    } else if (isToday) {
+      arrivingToday.push(d);
+    } else {
+      upcoming.push(d);
+    }
+  }
+
+  return { arrivingToday, postponed, preponed, upcoming };
 }
 
 export function recalculateDelayRiskAndSubstitutes(

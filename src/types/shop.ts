@@ -321,6 +321,19 @@ export interface DailySalePoint {
   count: number;
 }
 
+export interface SalesProtectedBreakdown {
+  stockoutsAvoidedValue: number;
+  delaysCaughtValue: number;
+  stockoutsAvoidedCount: number;
+  delaysCaughtCount: number;
+}
+
+export interface GuruTip {
+  title: string;
+  detail: string;
+  category: 'restock' | 'promo' | 'bestseller';
+}
+
 export interface ShopAnalytics {
   todayEarnings: number;
   yesterdayEarnings: number;
@@ -331,6 +344,8 @@ export interface ShopAnalytics {
   totalSales: number;
   totalExpenses: number;
   estimatedProfit: number;
+  salesProtectedThisMonth: number;
+  salesProtectedBreakdown: SalesProtectedBreakdown;
   uniqueCustomers: number;
   repeatCustomers: number;
   averageBill: number;

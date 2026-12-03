@@ -63,6 +63,11 @@ import {
   setStoredLanguage,
   setStoredTheme,
 } from './lib/offlineStore.ts';
+import {
+  getAllStoreThemeOptions,
+  resolveStoreTheme,
+  type StoreThemePreference,
+} from './lib/themes.ts';
 import type {
   DeliveryOrder,
   ExpenseEntry,
@@ -99,6 +104,7 @@ export default function App() {
   const [hasChosenLanguage, setHasChosenLanguage] = useState<boolean>(Boolean(initialLang));
 
   const [theme, setTheme] = useState<'light' | 'dark'>(getStoredTheme);
+  const [storeThemePref, setStoreThemePref] = useState<StoreThemePreference>('auto');
   const [shopState, setShopState] = useState<ShopState | null>(null);
   const [booting, setBooting] = useState(true);
   const [forceSetup, setForceSetup] = useState(false);
@@ -991,6 +997,69 @@ export default function App() {
     showToast(`Sold ${qtySold} ${item.unit} of ${item.name}`);
   };
 
+  const handleSendStockRequest = async (payload: {
+    supplierId: string;
+    requestText: string;
+    itemId?: string;
+  }) => {
+    if (!shopState) return;
+    const sup =
+      shopState.suppliers.find((s) => s.id === payload.supplierId) ||
+      shopState.suppliers[0];
+    const matchedItem = payload.itemId
+      ? shopState.inventory.find((i) => i.id === payload.itemId)
+      : shopState.inventory.find((i) =>
+          payload.requestText.toLowerCase().includes(i.name.toLowerCase().split(/[\s(]/)[0])
+        );
+
+    const qtyMatch = payload.requestText.match(/(\d+(?:\.\d+)?)/);
+    const qty = qtyMatch ? Math.max(1, Math.round(Number(qtyMatch[1]))) : matchedItem ? Math.max(10, matchedItem.reorderLevel * 2) : 15;
+    const itemName = matchedItem?.name || payload.requestText.slice(0, 60);
+    const unit = matchedItem?.unit || 'pcs';
+    const unitCost = matchedItem?.costPrice || 55;
+    const nowIso = new Date().toISOString();
+
+    const newOrder: DeliveryOrder = {
+      id: `del_req_${Date.now()}`,
+      supplierId: sup?.id || 'sup_direct',
+      supplierName: sup?.name || 'Wholesaler',
+      itemName,
+      quantity: qty,
+      unit,
+      amount: Math.round(qty * unitCost),
+      expectedDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      status: 'Pending',
+      autoDraftedByAgent: true,
+      proposalNote: payload.requestText,
+      updatedBy: 'shopkeeper',
+      updatedAt: nowIso,
+    };
+
+    const nextEvents = [
+      {
+        id: `evt_req_${Date.now()}`,
+        agentName: 'AutonomousReorderAgent' as const,
+        title: `Stock Request Sent to ${newOrder.supplierName}`,
+        detail: `${payload.requestText} (₹${newOrder.amount.toLocaleString('en-IN')})`,
+        timestamp: nowIso,
+        status: 'queued' as const,
+        targetRole: 'both' as const,
+        orderId: newOrder.id,
+      },
+      ...(shopState.agentEvents || []),
+    ].slice(0, 25);
+
+    commitState(
+      {
+        ...shopState,
+        deliveries: [newOrder, ...shopState.deliveries],
+        agentEvents: nextEvents,
+      },
+      { undoLabel: `Stock request to ${newOrder.supplierName}` }
+    );
+    showToast(`Sent stock request to ${newOrder.supplierName}.`);
+  };
+
   const quotaBanner = gmpQuotaExceeded ? (
     <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
       <span>
@@ -1043,10 +1112,15 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="w-full max-w-md space-y-3 animate-pulse">
-          <div className="h-6 bg-slate-200 dark:bg-slate-800 rounded w-1/2 mx-auto" />
-          <div className="h-32 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+      <div className="min-h-screen bg-[#FFFDF8] dark:bg-slate-950 flex items-center justify-center p-6">
+        <div className="w-full max-w-md space-y-4 text-center">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F2A900] to-[#C1272D] text-white flex items-center justify-center mx-auto">
+            <Store className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            {t.puneriLoadingText}
+          </p>
+          <div className="h-24 bg-amber-100/50 dark:bg-slate-800 rounded-xl" />
         </div>
       </div>
     );
@@ -1128,21 +1202,33 @@ export default function App() {
     setPortalToken(targetToken);
   };
 
+  const storeTheme = resolveStoreTheme(shopState.shop.shopType, storeThemePref);
+  const themeOptions = getAllStoreThemeOptions();
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div
+      data-store-theme={storeTheme.id}
+      className={`min-h-screen ${storeTheme.canvasBg} text-slate-900 dark:text-slate-100 flex flex-col`}
+    >
       {quotaBanner}
       <OfflineIndicator message={t.offlineBanner} />
 
       <div className="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex lg:w-60 lg:flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center shrink-0">
+        <aside className={`hidden lg:flex lg:w-60 lg:flex-col border-r ${storeTheme.cardBorder} ${storeTheme.sidebarBg} shrink-0`}>
+          <div className="gg-paithani-strip" />
+          <div className={`px-5 py-4 border-b ${storeTheme.cardBorder} flex items-center gap-2.5`}>
+            <span className={`w-8 h-8 rounded-lg ${storeTheme.logoBg} flex items-center justify-center shrink-0`}>
               <Store className="w-4 h-4" />
             </span>
-            <span className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 whitespace-nowrap">
-              {t.appName}
-            </span>
+            <div className="min-w-0">
+              <span className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 whitespace-nowrap block leading-tight">
+                {t.appName}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block">
+                {storeTheme.label}
+              </span>
+            </div>
           </div>
 
           <nav className="flex-1 p-3 space-y-1">
@@ -1155,8 +1241,8 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                      ? storeTheme.activeNav
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
                   {item.icon}
@@ -1166,7 +1252,7 @@ export default function App() {
             })}
           </nav>
 
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className={`p-4 border-t ${storeTheme.cardBorder} space-y-2.5`}>
             <PWAInstallButton label={t.installAppBtn} />
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {t.shopTypes[shopState.shop.shopType]}
@@ -1189,8 +1275,9 @@ export default function App() {
               className="fixed inset-0 bg-black/40"
               onClick={() => setMobileNavOpen(false)}
             />
-            <aside className="relative z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full">
-              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <aside className={`relative z-50 w-64 ${storeTheme.sidebarBg} border-r ${storeTheme.cardBorder} flex flex-col h-full`}>
+              <div className="gg-paithani-strip" />
+              <div className={`px-4 py-3.5 border-b ${storeTheme.cardBorder} flex items-center justify-between`}>
                 <span className="font-display font-bold text-base">{t.appName}</span>
                 <button
                   type="button"
@@ -1211,7 +1298,7 @@ export default function App() {
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium cursor-pointer ${
                       activeTab === item.id
-                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
+                        ? storeTheme.activeNav
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
@@ -1220,7 +1307,7 @@ export default function App() {
                   </button>
                 ))}
               </nav>
-              <div className="p-4 border-t border-slate-200 dark:border-slate-800">
+              <div className={`p-4 border-t ${storeTheme.cardBorder}`}>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
@@ -1237,173 +1324,193 @@ export default function App() {
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Top Bar */}
-          <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open menu"
-                className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <h1 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-50 truncate max-w-[180px] sm:max-w-md">
-                {shopState.shop.shopName}
-              </h1>
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {undoSnapshot && (
+          <header className={`sticky top-0 z-30 ${storeTheme.headerBg} backdrop-blur-sm border-b ${storeTheme.cardBorder}`}>
+            <div className="gg-paithani-strip lg:hidden" />
+            <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
-                  onClick={handleUndoLast}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-medium cursor-pointer"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open menu"
+                  className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{t.undoBtn}</span>
+                  <Menu className="w-5 h-5" />
                 </button>
-              )}
-
-              {/* Workspace Mode Switcher */}
-              <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceMode('shopkeeper')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    workspaceMode === 'shopkeeper'
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <Store className="w-3.5 h-3.5" />
-                  <span>{t.roleShopkeeper}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceMode('supplier')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    workspaceMode === 'supplier'
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <Truck className="w-3.5 h-3.5" />
-                  <span>Supplier</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceMode('split')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    workspaceMode === 'split'
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <Columns2 className="w-3.5 h-3.5" />
-                  <span>Split Sync</span>
-                </button>
+                <div className="min-w-0">
+                  <h1 className="text-sm sm:text-base font-display font-bold text-slate-900 dark:text-slate-50 truncate max-w-[170px] sm:max-w-md">
+                    {shopState.shop.shopName}
+                  </h1>
+                </div>
               </div>
 
-              {/* Language Switcher */}
-              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
+              <div className="flex items-center gap-2 shrink-0">
+                {undoSnapshot && (
                   <button
-                    key={code}
                     type="button"
-                    onClick={() => handleLanguageChange(code)}
-                    className={`px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      language === code
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                    onClick={handleUndoLast}
+                    className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-xs font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{t.undoBtn}</span>
+                  </button>
+                )}
+
+                {/* Preview Store Theme Switcher (for Puneri Kirana / Sleek Paithani live demo) */}
+                <select
+                  value={storeThemePref}
+                  onChange={(e) => setStoreThemePref(e.target.value as StoreThemePreference)}
+                  aria-label={t.previewThemeLabel}
+                  title={t.previewThemeLabel}
+                  className="hidden xl:block px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none"
+                >
+                  {themeOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {t.previewThemeLabel}: {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Workspace Mode Switcher */}
+                <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode('shopkeeper')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      workspaceMode === 'shopkeeper'
+                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    {code === 'en' ? 'EN' : code === 'hinglish' ? 'Hinglish' : code === 'hi' ? 'हिं' : 'मर'}
+                    <Store className="w-3.5 h-3.5" />
+                    <span>{t.roleShopkeeper}</span>
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode('supplier')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      workspaceMode === 'supplier'
+                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>Supplier</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode('split')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      workspaceMode === 'split'
+                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" />
+                    <span>Split Sync</span>
+                  </button>
+                </div>
 
-              {/* Theme Toggle */}
-              <button
-                type="button"
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                aria-label="Toggle theme"
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
+                {/* Language Switcher */}
+                <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                  {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => handleLanguageChange(code)}
+                      className={`px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        language === code
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {code === 'en' ? 'EN' : code === 'hinglish' ? 'Hinglish' : code === 'hi' ? 'हिं' : 'मर'}
+                    </button>
+                  ))}
+                </div>
 
-              {/* Notification Bell */}
-              <div className="relative">
+                {/* Theme Toggle */}
                 <button
                   type="button"
-                  onClick={() => setBellOpen((v) => !v)}
-                  aria-label="Notifications"
-                  className="relative p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                  aria-label="Toggle theme"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <Bell className="w-4 h-4" />
-                  {alerts.length > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-mono font-bold flex items-center justify-center">
-                      {alerts.length}
-                    </span>
-                  )}
+                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
 
-                {bellOpen && (
-                  <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg p-3 z-50 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-slate-100 px-1">
-                      <span>{t.alertsTitle}</span>
-                      <button
-                        type="button"
-                        onClick={() => setBellOpen(false)}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    {alerts.length === 0 ? (
-                      <p className="text-xs text-slate-500 px-1 py-2">{t.alertsEmpty}</p>
-                    ) : (
-                      <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                        {alerts.slice(0, 6).map((a) => (
-                          <button
-                            key={a.key}
-                            type="button"
-                            onClick={() => {
-                              setBellOpen(false);
-                              setActiveTab('dashboard');
-                            }}
-                            className="w-full text-left py-2 px-1 hover:bg-slate-50 dark:hover:bg-slate-800 rounded text-xs cursor-pointer"
-                          >
-                            <p className="font-medium text-slate-900 dark:text-slate-100">{a.title}</p>
-                            <p className="text-slate-500 dark:text-slate-400 truncate">{a.detail}</p>
-                          </button>
-                        ))}
-                      </div>
+                {/* Notification Bell */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setBellOpen((v) => !v)}
+                    aria-label="Notifications"
+                    className="relative p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {alerts.length > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#C1272D] text-white text-[10px] font-mono font-bold flex items-center justify-center">
+                        {alerts.length}
+                      </span>
                     )}
-                  </div>
-                )}
+                  </button>
+
+                  {bellOpen && (
+                    <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg p-3 z-50 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-slate-100 px-1">
+                        <span>{t.alertsTitle}</span>
+                        <button
+                          type="button"
+                          onClick={() => setBellOpen(false)}
+                          className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {alerts.length === 0 ? (
+                        <p className="text-xs text-slate-500 px-1 py-2">{t.alertsEmpty}</p>
+                      ) : (
+                        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                          {alerts.slice(0, 6).map((a) => (
+                            <button
+                              key={a.key}
+                              type="button"
+                              onClick={() => {
+                                setBellOpen(false);
+                                setActiveTab('dashboard');
+                              }}
+                              className="w-full text-left py-2 px-1 hover:bg-slate-50 dark:hover:bg-slate-800 rounded text-xs cursor-pointer"
+                            >
+                              <p className="font-medium text-slate-900 dark:text-slate-100">{a.title}</p>
+                              <p className="text-slate-500 dark:text-slate-400 truncate">{a.detail}</p>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Profile Button */}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('settings')}
+                  className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                >
+                  <UserIcon className={`w-3.5 h-3.5 ${storeTheme.accentText}`} />
+                  <span className="max-w-[110px] truncate">{shopState.shop.ownerName}</span>
+                </button>
+
+                {/* Log out Button */}
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  title={t.logoutBtn}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">{t.logoutBtn}</span>
+                </button>
               </div>
-
-              {/* Profile Button */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <UserIcon className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                <span className="max-w-[110px] truncate">{shopState.shop.ownerName}</span>
-              </button>
-
-              {/* Log out Button */}
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                title={t.logoutBtn}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{t.logoutBtn}</span>
-              </button>
             </div>
           </header>
 
@@ -1481,23 +1588,40 @@ export default function App() {
               />
             ) : (
               <>
+                {/* Mobile Theme Selector */}
+                <div className="xl:hidden mb-4 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t.previewThemeLabel}
+                  </span>
+                  <select
+                    value={storeThemePref}
+                    onChange={(e) => setStoreThemePref(e.target.value as StoreThemePreference)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    {themeOptions.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {activeTab === 'dashboard' && analytics && (
                   <DashboardView
                     state={shopState}
                     analytics={analytics}
                     alerts={alerts}
                     language={language}
+                    storeTheme={storeTheme}
                     onAlertAction={handleAlertAction}
                     onDismissAlert={handleDismissAlert}
                     onMarkDeliveryReceived={(del) => handleMarkDelivered(del)}
-                    onMessageSupplier={handleMessageSupplier}
+                    onSendStockRequest={handleSendStockRequest}
                     onOpenOrderChat={handleOpenOrderChat}
                     onOpenSupplierPortal={() => setWorkspaceMode('supplier')}
                     onNavigate={setActiveTab}
                     onVerifyIncomingStock={handleVerifyIncomingStock}
                     onOrderBackupPo={handleOrderBackupPo}
-                    onExecuteMission={(m) => void handleExecuteMission(m)}
-                    onSendKhataReminder={(accId) => void handleSendKhataReminder(accId)}
                   />
                 )}
 
@@ -1768,6 +1892,31 @@ export default function App() {
           showToast(summary);
         }}
       />
+
+      {/* Mobile Bottom Tab Bar (compact <=15% viewport height) */}
+      {workspaceMode === 'shopkeeper' && (
+        <nav
+          aria-label="Mobile navigation"
+          className={`lg:hidden fixed bottom-0 inset-x-0 z-30 ${storeTheme.headerBg} backdrop-blur-sm border-t ${storeTheme.cardBorder} px-1 py-1.5 grid grid-cols-5 gap-0.5`}
+        >
+          {navItems.slice(0, 5).map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center py-1 rounded-lg text-[10px] font-medium cursor-pointer ${
+                  active ? storeTheme.activeNav : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate max-w-[64px] mt-0.5">{item.label.split(' ')[0]}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

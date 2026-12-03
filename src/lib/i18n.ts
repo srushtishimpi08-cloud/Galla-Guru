@@ -185,6 +185,22 @@ export interface Translations {
   verifyStockInBtn: string;
   orderBackupPoBtn: string;
   agentActivityTitle: string;
+  puneriTagline: string;
+  puneriLoadingText: string;
+  greetingPrefix: string;
+  salesProtectedLabel: string;
+  salesProtectedFormulaHint: string;
+  cardNotificationsTitle: string;
+  cardInventoryTitle: string;
+  cardDeliveriesTitle: string;
+  cardWholesalerReqTitle: string;
+  arrivingTodayLabel: string;
+  postponedLabel: string;
+  preponedLabel: string;
+  sendStockRequestBtn: string;
+  quickRequestPlaceholder: string;
+  guruThreeTipsTitle: string;
+  previewThemeLabel: string;
   shopTypes: Record<ShopType, string>;
   samplePrompts: string[];
 }
@@ -375,6 +391,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyStockInBtn: 'Verify & Stock In',
     orderBackupPoBtn: 'Order Backup PO',
     agentActivityTitle: 'Autonomous Agent Activity',
+    puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · Smart Ledger & Supplier Sync',
+    puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
+    greetingPrefix: 'Namaskar',
+    salesProtectedLabel: 'Sales protected by Galla Guru this month',
+    salesProtectedFormulaHint: 'Calculated from stockouts avoided via active/auto-drafted POs plus supplier delays caught before shelves ran dry.',
+    cardNotificationsTitle: 'Notifications',
+    cardInventoryTitle: 'Inventory Health',
+    cardDeliveriesTitle: "Today's Deliveries",
+    cardWholesalerReqTitle: 'Wholesaler Stock Request',
+    arrivingTodayLabel: 'Arriving Today',
+    postponedLabel: 'Postponed / Delayed',
+    preponedLabel: 'Preponed / Early',
+    sendStockRequestBtn: 'Send Request to Wholesaler',
+    quickRequestPlaceholder: 'e.g. 20 kg Wheat & 15 Oil cans urgently',
+    guruThreeTipsTitle: 'Guru Advice (3 Smart Tips)',
+    previewThemeLabel: 'Store Theme',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -574,6 +606,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyStockInBtn: 'Verify & Stock In',
     orderBackupPoBtn: 'Backup PO Banayein',
     agentActivityTitle: 'Autonomous Agent Activity',
+    puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · Smart Dukaan & Supplier Sync',
+    puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
+    greetingPrefix: 'Namaskar',
+    salesProtectedLabel: 'Is mahine Galla Guru ne bachayi sale',
+    salesProtectedFormulaHint: 'Active/auto-drafted POs se bache stockouts aur samay par pakde gaye supplier delays ka total estimate.',
+    cardNotificationsTitle: 'Notifications / Alerts',
+    cardInventoryTitle: 'Inventory / Stock Health',
+    cardDeliveriesTitle: 'Aaj ki Deliveries',
+    cardWholesalerReqTitle: 'Wholesaler Stock Request',
+    arrivingTodayLabel: 'Aaj Aane Wali',
+    postponedLabel: 'Postponed / Late',
+    preponedLabel: 'Preponed / Jaldi',
+    sendStockRequestBtn: 'Wholesaler ko Bhejein',
+    quickRequestPlaceholder: 'jaise: 20 kg Gehu aur 10 Tel tin bhejo',
+    guruThreeTipsTitle: 'Guru Advice (3 Khas Tips)',
+    previewThemeLabel: 'Store Theme',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -773,6 +821,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyStockInBtn: 'सत्यापित व स्टॉक करें',
     orderBackupPoBtn: 'बैकअप PO बनाएं',
     agentActivityTitle: 'ऑटोनॉमस एजेंट गतिविधि',
+    puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · स्मार्ट हिसाब और सप्लायर सिंक',
+    puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
+    greetingPrefix: 'नमस्कार',
+    salesProtectedLabel: 'इस महीने गल्ला गुरु द्वारा बचाई गई बिक्री',
+    salesProtectedFormulaHint: 'सक्रिय/ऑटो-PO से बचे स्टॉकआउट और समय पर पकड़ी गई सप्लायर देरी का कुल अनुमानित लाभ।',
+    cardNotificationsTitle: 'सूचनाएं / अलर्ट',
+    cardInventoryTitle: 'साठा / स्टॉक स्थिति',
+    cardDeliveriesTitle: 'आज की डिलीवरी',
+    cardWholesalerReqTitle: 'होलसेलर माल मांग',
+    arrivingTodayLabel: 'आज आने वाली',
+    postponedLabel: 'विलंबित / स्थगित',
+    preponedLabel: 'जल्दी आने वाली',
+    sendStockRequestBtn: 'होलसेलर को ऑर्डर भेजें',
+    quickRequestPlaceholder: 'जैसे: 20 किलो गेहूं और 15 तेल के डिब्बे भेजें',
+    guruThreeTipsTitle: 'गुरु की 3 खास सलाह',
+    previewThemeLabel: 'स्टोर थीम',
     shopTypes: {
       kirana: 'किराना / जनरल स्टोर',
       clothing: 'कपड़ा / साड़ी',
@@ -972,6 +1036,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyStockInBtn: 'तपासा व स्टॉक करा',
     orderBackupPoBtn: 'बॅकअप PO करा',
     agentActivityTitle: 'ऑटोनॉमस एजंट क्रियाकलाप',
+    puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · वही-खात्याविना स्मार्ट व्यवहार',
+    puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
+    greetingPrefix: 'नमस्कार',
+    salesProtectedLabel: 'या महिन्यात गल्ला गुरूने वाचवलेली विक्री',
+    salesProtectedFormulaHint: 'सक्रिय/ऑटो-PO मुळे टळलेला तुटवडा आणि वेळेवर पकडलेल्या उशीरा डिलिव्हरीतून वाचलेले उत्पन्न.',
+    cardNotificationsTitle: 'सूचना / अलर्ट्स',
+    cardInventoryTitle: 'साठा / स्टॉक स्थिती',
+    cardDeliveriesTitle: 'आजची डिलिव्हरी',
+    cardWholesalerReqTitle: 'होलसेलर माल मागणी',
+    arrivingTodayLabel: 'आज येणारे',
+    postponedLabel: 'पुढे ढकललेले / उशिरा',
+    preponedLabel: 'लवकर येणारे',
+    sendStockRequestBtn: 'होलसेलरला मागणी पाठवा',
+    quickRequestPlaceholder: 'उदा. २० किलो गहू आणि १५ लिटर तेल तातडीने पाठवा',
+    guruThreeTipsTitle: 'गुरूचा सल्ला (३ खास टिप्स)',
+    previewThemeLabel: 'दुकानाची थीम',
     shopTypes: {
       kirana: 'किराणा / जनरल स्टोअर',
       clothing: 'कापड / साडी दुकान',

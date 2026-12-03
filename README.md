@@ -1,33 +1,35 @@
-# Galla Guru
+# Galla Guru (गल्ला गुरू)
 
-AI-powered business dashboard and supplier coordination portal for small shopkeepers in India (kirana, clothing, medical, electronics, and general stores).
+> **तुमचा गल्ला, तुमचा गुरू** — Clean, calm AI-powered business dashboard and supplier sync portal for small shopkeepers in India (kirana, clothing, medical, electronics, and general stores).
 
 ## Features
-- **Multilingual UI & Voice**: Full interface in English, हिंदी, and मराठी with browser speech recognition and speech synthesis.
-- **6-Step Passwordless Shopkeeper Onboarding**:
-  1. Owner name, validated 10-digit mobile number, and demo OTP check.
-  2. Google Maps Places Autocomplete (`AutocompleteSuggestion` & `Place.fetchFields`) + draggable shop pin (`AdvancedMarkerElement`).
-  3. Shop type selection (Kirana, Clothing, Medical, Electronics, Other).
-  4. **Set Up Your Stock**: Voice speech-to-items (EN/HI/MR/mixed), multi-photo shelf/bill estimation with editable confirmation, and Manual / Starter Item checklists.
-  5. Supplier / Wholesaler setup with unique **Invite to Galla Guru** links (`?invite=<token>`) and WhatsApp `wa.me` share drafts.
-  6. Confirmation summary before launching the dashboard (supports skipping steps and auto-saved draft progress).
-- **Wholesaler / Supplier Portal & Real-Time Sync**:
-  - Suppliers open an invite link (`/?invite=<token>` or `/?supplierDemo=1`), enter their name and phone, and connect without heavy signup.
-  - Suppliers update order statuses (`Confirmed`, `Dispatched`, `Delivered`, `Delayed` with reasons), dates, or propose partial deliveries & price changes.
-  - Real-time updates stream immediately to the Shopkeeper Alerts panel and Delivery Calendar via Server-Sent Events (`/api/realtime/:shopId`) and Firestore `onSnapshot`.
-- **Paste-a-Message & Order Chat**:
-  - Paste offline WhatsApp/SMS messages (e.g. `"Maal 2 din late aayega"`) and confirm AI-extracted delivery updates before applying.
-  - Order-scoped in-app chat between shopkeeper and supplier with quick-reply buttons.
-- **Deterministic UPI & Profit Analytics**: CSV statement import, Gemini screenshot/PDF extraction (`responseSchema`), 7×24 busiest-hours heatmap, sales trend chart, and expense/profit tracking.
-- **Guru Assistant**: Multilingual Gemini assistant with function calling (`get_sales_summary`, `add_items_from_speech`, `create_order`, `update_delivery_status`, `parse_supplier_message`, etc.) and one-click Undo.
-- **Offline Sync & PWA**: Multi-tab Firestore offline persistence + IndexedDB fallback, installable PWA manifest, light/dark mode, and optional 2FA verification.
+- **Multilingual UI & Voice**: Full interface in English, Hinglish, हिंदी, and मराठी with speech recognition and read-aloud support.
+- **Dynamic "Puneri Tadka" Store Themes**:
+  - **Puneri Kirana** (for Kirana / Grocery stores): Warm *Kesari*, *Haldi* yellow (`#F2A900`), *Kunku* red (`#C1272D`), and *Khata* cream ledger surfaces.
+  - **Sleek Paithani** (for Clothing / Saree stores): Royal Peacock Teal (`#0F4C5C`), Paithani Plum/Magenta (`#6B21A8`), and Antique *Zari* Gold (`#D4AF37`).
+  - Switchable live via the **Store Theme** selector in the top bar.
+- **Passwordless Onboarding & Google Maps Pinning**:
+  - Owner name + 10-digit mobile number with on-screen demo verification (`Demo code: 123456`).
+  - Google Maps Places Autocomplete (`AutocompleteSuggestion` & `Place.fetchFields`) + draggable store/warehouse pin (`AdvancedMarkerElement`) and manual fallback.
+  - Zero-typing **Set Up Your Stock**: Voice speech-to-items, multi-photo/PDF shelf & invoice scan, and Manual / Starter checklists.
+- **Decluttered 4-Card Shopkeeper Dashboard**:
+  - Greeting header + KPI strip including **Sales protected by Galla Guru this month** (with transparent calculation breakdown).
+  - **4 Core Interactive Cards**: Notifications drawer, Inventory & Stock Health, Today's Deliveries (`Arriving Today`, `Postponed / Delayed`, `Preponed / Early`), and direct **Wholesaler Stock Request**.
+  - **3-Tip Guru Advice Card** powered by Gemini (`POST /api/guru/tips`).
+- **Dual-Sided Wholesaler / Supplier Portal & Live Sync**:
+  - Invite links (`/?invite=<token>`), one-tap status updates (`Confirmed`, `Packed`, `Out for Delivery`, `Delayed`), order chat, and real-time Server-Sent Events (`/api/realtime/:shopId`) + Firestore persistence.
+- **Detailed Pages**: Dedicated `Sales (UPI)` analytics & 7×24 heatmap, `Inventory` with Bill/Shelf Vision & UPI auto-depletion, `Suppliers & POs`, `Hyperlocal Guru Growth AI`, and `Settings`.
 
-> **Prototype Notification Note**: Notifications are in-app (plus optional browser push notifications and `wa.me` message drafts) for this prototype; automated SMS and WhatsApp Business API integration is planned as a future step.
+## Important Security & Prototype Notes
+- **Demo OTP vs. Real SMS**: For this prototype, phone verification displays an on-screen code (`Demo code: 123456`). Real SMS OTP in production requires **Firebase Phone Authentication** with a Blaze billing plan enabled on your Firebase project.
+- **API Keys & Security**:
+  - `GEMINI_API_KEY` is used **only on the server** inside Express routes (`/api/*`) and must never be exposed in client bundles or `VITE_*` variables.
+  - `VITE_GOOGLE_MAPS_API_KEY` should be restricted in Google Cloud Console by **HTTP referrer** and limited to Maps JavaScript API + Places API (New).
 
 ## Environment Variables
-- `GEMINI_API_KEY` — Server-side Gemini API key (never exposed to browser)
+- `GEMINI_API_KEY` — Server-side Gemini API key
 - `VITE_GOOGLE_MAPS_API_KEY` — Google Maps Platform key (Maps JS + Places API New)
-- `PORT` — HTTP port (defaults to `3000` locally, injected by Cloud Run in production)
+- `PORT` — HTTP port (defaults to `3000` locally, `8080` on Cloud Run)
 
 ## Local Development
 ```bash
