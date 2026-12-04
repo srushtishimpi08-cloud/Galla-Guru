@@ -66,6 +66,8 @@ interface ShopSetupWizardProps {
   onLaunchInstantDemo: (shopType: ShopType) => void;
   onLaunchLiveSyncDemo?: () => void;
   onGoogleSignIn?: () => Promise<void>;
+  onBackToAuth?: () => void;
+  initialVerifiedUser?: { ownerName?: string; ownerPhone?: string; skipStep1?: boolean };
   authBusy?: boolean;
 }
 
@@ -486,6 +488,8 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
   onLaunchInstantDemo,
   onLaunchLiveSyncDemo,
   onGoogleSignIn,
+  onBackToAuth,
+  initialVerifiedUser,
   authBusy,
 }) => {
   const t = TRANSLATIONS[language];
@@ -497,16 +501,30 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
   const [supplierRadius, setSupplierRadius] = useState(5000);
   const [shopRadius, setShopRadius] = useState(500);
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(initialDraft.current.step || 1);
-  const [ownerName, setOwnerName] = useState(initialDraft.current.ownerName || '');
-  const [ownerPhone, setOwnerPhone] = useState(initialDraft.current.ownerPhone || '');
+  const shouldSkipStep1 = Boolean(
+    initialVerifiedUser?.skipStep1 &&
+      initialVerifiedUser?.ownerPhone &&
+      /^\d{10}$/.test(initialVerifiedUser.ownerPhone)
+  );
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(
+    shouldSkipStep1 ? 2 : initialDraft.current.step || 1
+  );
+  const [ownerName, setOwnerName] = useState(
+    initialVerifiedUser?.ownerName || initialDraft.current.ownerName || ''
+  );
+  const [ownerPhone, setOwnerPhone] = useState(
+    initialVerifiedUser?.ownerPhone || initialDraft.current.ownerPhone || ''
+  );
   const [phoneError, setPhoneError] = useState<string | null>(null);
 
   // Demo OTP state
   const [otpRequested, setOtpRequested] = useState(false);
   const [demoOtp] = useState('123456');
   const [otpInput, setOtpInput] = useState('123456');
-  const [otpVerified, setOtpVerified] = useState(Boolean(initialDraft.current.otpVerified));
+  const [otpVerified, setOtpVerified] = useState(
+    shouldSkipStep1 || Boolean(initialDraft.current.otpVerified)
+  );
 
   // Step 2: Shop location
   const [shopName, setShopName] = useState(initialDraft.current.shopName || '');
@@ -715,14 +733,26 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFDF8] dark:bg-slate-950 flex flex-col">
+    <div className="min-h-screen bg-[#FFF8E7] dark:bg-slate-950 flex flex-col">
       <div className="gg-paithani-strip" />
       <header className="w-full border-b border-amber-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 font-display font-bold text-lg text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
-          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F2A900] to-[#C1272D] text-white flex items-center justify-center">
-            <Store className="w-4 h-4" />
-          </span>
-          <span>{t.appName}</span>
+        <div className="flex items-center gap-3">
+          {onBackToAuth && (
+            <button
+              type="button"
+              onClick={onBackToAuth}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#C1272D] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{t.backBtn}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2.5 font-display font-bold text-lg text-[#6E141B] dark:text-amber-100 whitespace-nowrap shrink-0">
+            <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F2A900] to-[#C1272D] text-white flex items-center justify-center">
+              <Store className="w-4 h-4" />
+            </span>
+            <span>{t.appName}</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -730,7 +760,7 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
             <button
               type="button"
               onClick={onLaunchLiveSyncDemo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C1272D] hover:bg-[#9F1E23] text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <Columns2 className="w-3.5 h-3.5" />
               <span>{t.splitSyncMode}</span>
@@ -1476,7 +1506,9 @@ export const ShopSetupWizard: React.FC<ShopSetupWizardProps> = ({
                     {draftItems.filter((i) => i.name.trim()).length}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {draftItems.length === 0 ? 'Demo items will be loaded if empty' : 'Ready to track'}
+                    {draftItems.filter((i) => i.name.trim()).length === 0
+                      ? 'Starts clean — add stock anytime in Inventory'
+                      : 'Ready to track'}
                   </p>
                 </div>
 

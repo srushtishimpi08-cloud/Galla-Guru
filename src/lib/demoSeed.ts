@@ -718,6 +718,8 @@ export function createSeededShopState(
           ],
   };
 
+  const totalKhataOverdue = khataAccounts.reduce((sum, acc) => sum + acc.balanceDue, 0);
+
   const growthMissions: GrowthMission[] = [
     {
       id: 'mis_1',
@@ -743,8 +745,8 @@ export function createSeededShopState(
     {
       id: 'mis_3',
       type: 'khatabook_recovery',
-      title: 'Recover ₹4,490 Overdue Khata Credit',
-      insight: '3 neighborhood accounts are overdue 7–16 days. Send polite UPI payment links in 1 tap.',
+      title: `Recover ₹${totalKhataOverdue.toLocaleString('en-IN')} Overdue Khata Credit`,
+      insight: `${khataAccounts.length} neighborhood accounts are overdue 7–16 days. Send polite UPI payment links in 1 tap.`,
       actionLabel: 'Queue UPI Payment Reminders',
     },
   ];
@@ -795,5 +797,68 @@ export function createSeededShopState(
     neighborhoodIntel,
     growthMissions,
     agentEvents,
+    isSampleData: true,
   };
 }
+
+/**
+ * Creates a clean, real-data-only shop state for genuine onboarding completions.
+ * Never fabricates historical UPI transactions, expenses, deliveries, or khata entries.
+ */
+export function createCleanShopState(
+  partialShop: Partial<ShopProfile>,
+  languageOverride?: Language,
+  customInventory: InventoryItem[] = [],
+  customSuppliers: Supplier[] = []
+): ShopState {
+  const nowIso = new Date().toISOString();
+  const shopType: ShopType = partialShop.shopType || 'kirana';
+  const lang: Language = languageOverride || partialShop.language || 'en';
+  const shopId = partialShop.id || `shop_${Date.now()}`;
+  const baseLat = partialShop.lat ?? 18.5204;
+  const baseLng = partialShop.lng ?? 73.8567;
+
+  const shop: ShopProfile = {
+    id: shopId,
+    ownerUid: partialShop.ownerUid,
+    ownerName: partialShop.ownerName || 'Shopkeeper',
+    ownerPhone: partialShop.ownerPhone || '9876543210',
+    shopName: partialShop.shopName || 'My Shop',
+    address: partialShop.address || 'Market Road',
+    shopPhone: partialShop.shopPhone || partialShop.ownerPhone || '',
+    placeId: partialShop.placeId || '',
+    lat: baseLat,
+    lng: baseLng,
+    radiusMeters: partialShop.radiusMeters ?? 500,
+    shopType,
+    language: lang,
+    mfaEnabled: partialShop.mfaEnabled ?? false,
+    syncVersion: 1,
+    createdAt: partialShop.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  const suppliers: Supplier[] = customSuppliers.map((s, idx) => ({
+    ...s,
+    inviteToken: s.inviteToken || `inv_${shopId}_${idx + 1}_${s.id.slice(-4)}`,
+    lat: s.lat ?? baseLat,
+    lng: s.lng ?? baseLng,
+    radiusMeters: s.radiusMeters ?? 5000,
+  }));
+
+  return {
+    shop,
+    inventory: customInventory,
+    transactions: [],
+    expenses: [],
+    suppliers,
+    deliveries: [],
+    orderMessages: [],
+    dismissedAlertKeys: [],
+    khataAccounts: [],
+    growthMissions: [],
+    agentEvents: [],
+    isSampleData: false,
+  };
+}
+

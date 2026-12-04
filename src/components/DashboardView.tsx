@@ -33,6 +33,7 @@ import type {
   ShopState,
   SmartAlert,
 } from '../types/shop.ts';
+import { ChaiCupSvg, ModakSvg } from './PuneriIllustrations.tsx';
 
 interface DashboardViewProps {
   state: ShopState;
@@ -421,14 +422,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setProtectedInfoOpen((v) => !v)}
-              aria-label="How this metric is calculated"
+              aria-label="How this estimate is calculated"
               className="p-0.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer shrink-0"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
           </div>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-50">
-            ₹{analytics.salesProtectedThisMonth.toLocaleString('en-IN')}
+            ₹{analytics.salesProtectedThisMonth.toLocaleString('en-IN')}{' '}
+            <span className="text-xs font-sans font-normal text-slate-500 dark:text-slate-400">
+              (estimated)
+            </span>
           </p>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
             {analytics.salesProtectedBreakdown.stockoutsAvoidedCount} stockouts · {analytics.salesProtectedBreakdown.delaysCaughtCount} delays caught
@@ -497,9 +501,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             {alerts.length === 0 ? (
-              <div className="py-4 flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{t.alertsEmpty}</span>
+              <div className="py-5 flex items-center gap-3 text-sm text-emerald-700 dark:text-emerald-400">
+                <ChaiCupSvg className="w-9 h-9 text-[#6E141B] dark:text-amber-200 shrink-0" />
+                <div>
+                  <div className="flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.alertsEmpty}</span>
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -635,9 +644,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               ))}
               {lowAndOutItems.length === 0 && (
-                <p className="py-4 text-sm text-slate-600 dark:text-slate-300">
-                  All {state.inventory.length} items are above reorder thresholds.
-                </p>
+                <div className="py-4 flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+                  <ModakSvg className="w-8 h-8 text-[#6E141B] dark:text-amber-200 shrink-0" />
+                  <span>
+                    {state.inventory.length === 0
+                      ? 'No stock items added yet. Scan a bill or add items in Inventory.'
+                      : `All ${state.inventory.length} items are above reorder thresholds.`}
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -699,9 +713,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {categorized.arrivingToday.length === 0 &&
                 categorized.preponed.length === 0 &&
                 categorized.postponed.length === 0 && (
-                  <p className="py-4 text-sm text-slate-500 dark:text-slate-400">
-                    No active deliveries scheduled for today.
-                  </p>
+                  <div className="py-4 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+                    <ModakSvg className="w-8 h-8 text-[#6E141B] dark:text-amber-200 shrink-0" />
+                    <span>No active deliveries scheduled for today.</span>
+                  </div>
                 )}
             </div>
           </div>
@@ -909,8 +924,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div className="flex-1 overflow-y-auto p-4 divide-y divide-slate-100 dark:divide-slate-800">
               {alerts.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                  {t.alertsEmpty}
+                <div className="py-10 text-center space-y-2 text-sm text-slate-500 dark:text-slate-400">
+                  <ChaiCupSvg className="w-11 h-11 mx-auto text-[#6E141B] dark:text-amber-200" />
+                  <p>{t.alertsEmpty}</p>
                 </div>
               ) : (
                 alerts.map((alert) => (

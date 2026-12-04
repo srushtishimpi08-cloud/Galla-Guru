@@ -5,6 +5,7 @@ import {
   Bot,
   Columns2,
   IndianRupee,
+  Info,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -14,14 +15,16 @@ import {
   Settings,
   Store,
   Sun,
+  Trash2,
   Truck,
   User as UserIcon,
   X,
 } from 'lucide-react';
+import { AuthScreen, type AuthMode } from './components/AuthScreen.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GuruAssistantView } from './components/GuruAssistantView.tsx';
 import { InventoryView } from './components/InventoryView.tsx';
-import { LanguageScreen } from './components/LanguageScreen.tsx';
+import { LandingPage } from './components/LandingPage.tsx';
 import { LiveDemoSimulatorBar } from './components/LiveDemoSimulatorBar.tsx';
 import { OrderChatDrawer } from './components/OrderChatDrawer.tsx';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls.tsx';
@@ -42,7 +45,8 @@ import {
   computeShopAnalytics,
   generateSmartAlerts,
 } from './lib/analytics.ts';
-import { createSeededShopState } from './lib/demoSeed.ts';
+import { createCleanShopState, createSeededShopState } from './lib/demoSeed.ts';
+import { ModakSvg } from './components/PuneriIllustrations.tsx';
 import {
   auth,
   loadShopFromFirestore,
@@ -96,12 +100,44 @@ function getInitialPortalToken(): string | null {
   return null;
 }
 
+type EntryScreen = 'landing' | 'auth' | 'setup';
+const PHONE_ACCOUNTS_KEY = 'gg_phone_accounts_v1';
+
+function loadPhoneAccount(phone: string): ShopState | null {
+  try {
+    const raw = localStorage.getItem(PHONE_ACCOUNTS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, ShopState>;
+    return map[phone] || null;
+  } catch {
+    return null;
+  }
+}
+
+function savePhoneAccount(state: ShopState): void {
+  try {
+    if (!state.shop.ownerPhone || state.isSampleData || state.shop.id === 'demo_shop_1') return;
+    const raw = localStorage.getItem(PHONE_ACCOUNTS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, ShopState>) : {};
+    map[state.shop.ownerPhone] = state;
+    localStorage.setItem(PHONE_ACCOUNTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
   const initialLang = getStoredLanguage();
   const [language, setLanguage] = useState<Language>(initialLang || 'en');
-  const [hasChosenLanguage, setHasChosenLanguage] = useState<boolean>(Boolean(initialLang));
+  const [entryScreen, setEntryScreen] = useState<EntryScreen>('landing');
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [pendingVerifiedUser, setPendingVerifiedUser] = useState<{
+    ownerName?: string;
+    ownerPhone?: string;
+    skipStep1?: boolean;
+  } | null>(null);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(getStoredTheme);
   const [storeThemePref, setStoreThemePref] = useState<StoreThemePreference>('auto');
@@ -175,12 +211,15 @@ export default function App() {
           ...cached,
           orderMessages: cached.orderMessages || [],
           dismissedAlertKeys: cached.dismissedAlertKeys || [],
+          isSampleData:
+            cached.isSampleData !== undefined
+              ? cached.isSampleData
+              : cached.shop.id === 'demo_shop_1' || cached.transactions.some((tx) => tx.source === 'demo'),
         };
         setShopState(normalized);
         void pushStateToServerHub(normalized);
         if (normalized.shop.language) {
           setLanguage(normalized.shop.language);
-          setHasChosenLanguage(true);
         }
         if (normalized.shop.mfaEnabled) {
           setMfaPending(true);
@@ -201,9 +240,13 @@ export default function App() {
         try {
           const remote = await loadShopFromFirestore(user.uid);
           if (remote) {
-            setShopState(remote);
-            await saveShopStateOffline(remote);
-            void pushStateToServerHub(remote);
+            const normalizedRemote: ShopState = {
+              ...remote,
+              isSampleData: remote.transactions.some((tx) => tx.source === 'demo'),
+            };
+            setShopState(normalizedRemote);
+            await saveShopStateOffline(normalizedRemote);
+            void pushStateToServerHub(normalizedRemote);
             setSyncStatus('Synced with Firestore');
           }
         } catch {
@@ -345,6 +388,7 @@ export default function App() {
         setUndoSnapshot({ state: prev, label: options.undoLabel });
       }
       setShopState(next);
+      savePhoneAccount(next);
       void saveShopStateOffline(next);
       if (options?.syncServer !== false) {
         void pushStateToServerHub(next);
@@ -378,36 +422,90 @@ export default function App() {
   };
 
   const handleCompleteSetup = (payload: SetupCompletionPayload) => {
-    const seeded = createSeededShopState(
+    const clean = createCleanShopState(
       {
         ...payload.profile,
         id: firebaseUser ? `shop_${firebaseUser.uid}` : `shop_${Date.now()}`,
         ownerUid: firebaseUser?.uid,
       },
       language,
-      payload.inventory.length > 0 ? payload.inventory : undefined,
-      payload.suppliers.length > 0 ? payload.suppliers : undefined
+      payload.inventory,
+      payload.suppliers
     );
-    commitState(seeded);
+    commitState(clean);
+    setPendingVerifiedUser(null);
     setForceSetup(false);
+    setEntryScreen('landing');
     setActiveTab('dashboard');
+    showToast(`${clean.shop.shopName} is ready.`);
   };
 
   const handleLaunchInstantDemo = (shopType: ShopType) => {
     const seeded = createSeededShopState({ id: 'demo_shop_1', shopType, language }, language);
     commitState(seeded);
+    setPendingVerifiedUser(null);
     setForceSetup(false);
     setWorkspaceMode('shopkeeper');
     setActiveTab('dashboard');
-    showToast('Loaded kirana demo store with 8 suppliers & live order updates.');
+    showToast('Loaded sample kirana store. Add real items anytime or clear sample data.');
   };
 
   const handleLaunchLiveSyncDemo = () => {
     const seeded = createSeededShopState({ id: 'demo_shop_1', shopType: 'kirana', language }, language);
     commitState(seeded);
+    setPendingVerifiedUser(null);
     setForceSetup(false);
     setWorkspaceMode('split');
-    showToast('Launched Split-Screen Live Sync Demo.');
+    showToast('Launched Split-Screen Live Sync Demo with sample data.');
+  };
+
+  const handleClearSampleData = () => {
+    if (!shopState) return;
+    const demoOrderIds = new Set([
+      'del_delayed_1',
+      'del_today_1',
+      'del_overdue_1',
+      'del_counter_1',
+      'del_confirmed_1',
+      'del_pending_1',
+      'del_done_1',
+    ]);
+    const demoKhataIds = new Set(['kh_1', 'kh_2', 'kh_3']);
+    const demoAgentIds = new Set(['age_1', 'age_2', 'age_3']);
+    const demoMissionIds = new Set(['mis_1', 'mis_2', 'mis_3']);
+
+    const remainingInventory = shopState.inventory
+      .filter((item) => {
+        if (shopState.shop.id === 'demo_shop_1') {
+          return !/^inv_(kirana|clothing|medical|electronics|other)_\d+$/.test(item.id);
+        }
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        incomingQty: undefined,
+        incomingInvoiceRef: undefined,
+        incomingOrderId: undefined,
+      }));
+
+    const cleaned: ShopState = {
+      ...shopState,
+      inventory: remainingInventory,
+      transactions: shopState.transactions.filter((tx) => tx.source !== 'demo'),
+      expenses: shopState.expenses.filter(
+        (exp) =>
+          !/^exp_(rent|elec|staff|sup)_/.test(exp.id)
+      ),
+      deliveries: shopState.deliveries.filter((d) => !demoOrderIds.has(d.id)),
+      khataAccounts: (shopState.khataAccounts || []).filter((k) => !demoKhataIds.has(k.id)),
+      agentEvents: (shopState.agentEvents || []).filter((a) => !demoAgentIds.has(a.id)),
+      growthMissions: (shopState.growthMissions || []).filter((m) => !demoMissionIds.has(m.id)),
+      orderMessages: (shopState.orderMessages || []).filter((m) => !m.id.startsWith('chat_seed_')),
+      neighborhoodIntel: shopState.shop.id === 'demo_shop_1' ? undefined : shopState.neighborhoodIntel,
+      isSampleData: false,
+    };
+    commitState(cleaned, { undoLabel: 'Cleared sample data' });
+    showToast('Sample data cleared. Your real records remain.');
   };
 
   const handleCompleteSupplierSetup = async (payload: SupplierSetupPayload) => {
@@ -495,8 +593,10 @@ export default function App() {
     setSyncStatus(null);
     setWorkspaceMode('shopkeeper');
     setPreferredSupplierId('');
-    setForceSetup(true);
-    showToast('Logged out. Enter your shop and phone details to continue.');
+    setPendingVerifiedUser(null);
+    setForceSetup(false);
+    setEntryScreen('landing');
+    showToast('Logged out.');
   }, [firebaseUser, showToast]);
 
   const handleGoogleSignIn = async () => {
@@ -505,12 +605,17 @@ export default function App() {
       const user = await signInWithGoogleAccount();
       const remote = await loadShopFromFirestore(user.uid);
       if (remote) {
-        setShopState(remote);
-        await saveShopStateOffline(remote);
-        void pushStateToServerHub(remote);
+        const normalizedRemote: ShopState = {
+          ...remote,
+          isSampleData: remote.transactions.some((tx) => tx.source === 'demo'),
+        };
+        setShopState(normalizedRemote);
+        await saveShopStateOffline(normalizedRemote);
+        void pushStateToServerHub(normalizedRemote);
         setForceSetup(false);
+        setEntryScreen('landing');
         showToast(`Signed in as ${user.email}`);
-      } else if (shopState) {
+      } else if (shopState && !shopState.isSampleData && shopState.shop.id !== 'demo_shop_1') {
         const updated: ShopState = {
           ...shopState,
           shop: { ...shopState.shop, ownerUid: user.uid, id: `shop_${user.uid}` },
@@ -520,12 +625,50 @@ export default function App() {
         await saveShopStateOffline(updated);
         void pushStateToServerHub(updated);
         showToast('Shop backed up to Firestore');
+      } else {
+        setPendingVerifiedUser({
+          ownerName: user.displayName || '',
+          skipStep1: false,
+        });
+        setShopState(null);
+        setForceSetup(true);
+        setEntryScreen('setup');
+        showToast('Signed in with Google. Let us set up your shop.');
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Google sign-in canceled');
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handlePhoneAuthVerified = (payload: {
+    ownerName: string;
+    ownerPhone: string;
+    mode: AuthMode;
+  }) => {
+    const existing = loadPhoneAccount(payload.ownerPhone);
+    if (payload.mode === 'login' && existing) {
+      const restored: ShopState = {
+        ...existing,
+        shop: { ...existing.shop, language },
+        isSampleData: existing.transactions.some((tx) => tx.source === 'demo'),
+      };
+      commitState(restored);
+      setForceSetup(false);
+      setEntryScreen('landing');
+      setActiveTab('dashboard');
+      showToast(`Welcome back, ${restored.shop.ownerName}!`);
+      return;
+    }
+
+    setPendingVerifiedUser({
+      ownerName: payload.ownerName,
+      ownerPhone: payload.ownerPhone,
+      skipStep1: true,
+    });
+    setForceSetup(true);
+    setEntryScreen('setup');
   };
 
   const analytics = useMemo(() => {
@@ -1112,54 +1255,76 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-[#FFFDF8] dark:bg-slate-950 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FFF8E7] dark:bg-slate-950 flex items-center justify-center p-6">
         <div className="w-full max-w-md space-y-4 text-center">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F2A900] to-[#C1272D] text-white flex items-center justify-center mx-auto">
-            <Store className="w-5 h-5" />
-          </div>
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          <ModakSvg className="w-12 h-12 mx-auto text-[#6E141B] dark:text-amber-200" />
+          <p className="text-sm font-medium text-[#6E141B] dark:text-slate-200">
             {t.puneriLoadingText}
           </p>
-          <div className="h-24 bg-amber-100/50 dark:bg-slate-800 rounded-xl" />
         </div>
       </div>
     );
   }
 
-  // Step 0: Language selection first screen
-  if (!hasChosenLanguage) {
-    return (
-      <>
-        {quotaBanner}
-        <LanguageScreen
-          selectedLanguage={language}
-          onSelectLanguage={(lang) => {
-            setLanguage(lang);
-            setStoredLanguage(lang);
-          }}
-          onContinue={() => {
-            setStoredLanguage(language);
-            setHasChosenLanguage(true);
-          }}
-        />
-      </>
-    );
-  }
-
-  // Steps 1-6: Shop Setup & Stock Onboarding Wizard
+  // Entry screens when no active shop session (or editing setup)
   if (!shopState || forceSetup) {
+    if (entryScreen === 'setup' || forceSetup) {
+      return (
+        <>
+          {quotaBanner}
+          <ShopSetupWizard
+            language={language}
+            onChangeLanguage={handleLanguageChange}
+            onCompleteSetup={handleCompleteSetup}
+            onCompleteSupplierSetup={handleCompleteSupplierSetup}
+            onLaunchInstantDemo={handleLaunchInstantDemo}
+            onLaunchLiveSyncDemo={handleLaunchLiveSyncDemo}
+            onGoogleSignIn={handleGoogleSignIn}
+            onBackToAuth={() => {
+              setForceSetup(false);
+              setEntryScreen(shopState ? 'landing' : 'auth');
+            }}
+            initialVerifiedUser={pendingVerifiedUser || undefined}
+            authBusy={authBusy}
+          />
+        </>
+      );
+    }
+
+    if (entryScreen === 'auth') {
+      return (
+        <>
+          {quotaBanner}
+          <AuthScreen
+            mode={authMode}
+            language={language}
+            authBusy={authBusy}
+            onChangeMode={setAuthMode}
+            onChangeLanguage={handleLanguageChange}
+            onBackHome={() => setEntryScreen('landing')}
+            onGoogleContinue={handleGoogleSignIn}
+            onPhoneVerified={handlePhoneAuthVerified}
+            onContinueAsGuest={() => handleLaunchInstantDemo('kirana')}
+          />
+        </>
+      );
+    }
+
     return (
       <>
         {quotaBanner}
-        <ShopSetupWizard
+        <LandingPage
           language={language}
           onChangeLanguage={handleLanguageChange}
-          onCompleteSetup={handleCompleteSetup}
-          onCompleteSupplierSetup={handleCompleteSupplierSetup}
-          onLaunchInstantDemo={handleLaunchInstantDemo}
-          onLaunchLiveSyncDemo={handleLaunchLiveSyncDemo}
-          onGoogleSignIn={handleGoogleSignIn}
-          authBusy={authBusy}
+          onGetStarted={() => {
+            setAuthMode('signup');
+            setEntryScreen('auth');
+          }}
+          onLogin={() => {
+            setAuthMode('login');
+            setEntryScreen('auth');
+          }}
+          onTryDemo={() => handleLaunchInstantDemo('kirana')}
         />
       </>
     );
@@ -1204,6 +1369,9 @@ export default function App() {
 
   const storeTheme = resolveStoreTheme(shopState.shop.shopType, storeThemePref);
   const themeOptions = getAllStoreThemeOptions();
+  const hasSampleData = Boolean(
+    shopState.isSampleData || shopState.transactions.some((tx) => tx.source === 'demo')
+  );
 
   return (
     <div
@@ -1520,6 +1688,28 @@ export default function App() {
               workspaceMode === 'split' ? 'max-w-[1600px]' : 'max-w-7xl'
             }`}
           >
+            {/* Honest Sample Data Indicator & Clear Sample Data Toggle */}
+            {hasSampleData && (
+              <div className="mb-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-[#FFF4D6]/85 dark:bg-amber-950/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Info className="w-4 h-4 text-[#C1272D] dark:text-amber-300 shrink-0" />
+                  <p className="text-xs sm:text-sm text-[#6E141B] dark:text-amber-100">
+                    <strong className="font-semibold">{t.sampleDataBadge}:</strong>{' '}
+                    <span className="text-slate-700 dark:text-slate-300">
+                      {t.sampleDataBannerDetail}
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearSampleData}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C1272D]/40 bg-white dark:bg-slate-900 text-xs font-semibold text-[#C1272D] dark:text-amber-300 hover:bg-red-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t.clearSampleDataBtn}</span>
+                </button>
+              </div>
+            )}
             {/* Mobile Workspace Switcher */}
             <div className="md:hidden mb-4 flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
               {(['shopkeeper', 'supplier', 'split'] as WorkspaceMode[]).map((mode) => (

@@ -280,6 +280,7 @@ export interface ShopState {
   neighborhoodIntel?: NeighborhoodIntel;
   growthMissions?: GrowthMission[];
   agentEvents?: AgentExecutionEvent[];
+  isSampleData?: boolean;
 }
 
 export type AlertPriority = 'critical' | 'warning' | 'info';

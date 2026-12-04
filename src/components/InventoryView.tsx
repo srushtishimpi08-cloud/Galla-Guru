@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n.ts';
 import type { InventoryItem, Language, ShopState, ShopType, UnitType } from '../types/shop.ts';
+import { ChaiCupSvg } from './PuneriIllustrations.tsx';
 
 interface InventoryViewProps {
   items: InventoryItem[];
@@ -335,8 +336,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-8 text-center space-y-3">
+            <ChaiCupSvg className="w-11 h-11 mx-auto text-[#6E141B] dark:text-amber-200" />
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              No inventory items match your filters.
+              {items.length === 0
+                ? 'No stock items added yet. Scan a wholesale bill or add your first item.'
+                : 'No inventory items match your filters.'}
             </p>
             <button
               type="button"

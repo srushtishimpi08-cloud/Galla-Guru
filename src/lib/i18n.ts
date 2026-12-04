@@ -201,6 +201,25 @@ export interface Translations {
   quickRequestPlaceholder: string;
   guruThreeTipsTitle: string;
   previewThemeLabel: string;
+  navFeatures: string;
+  navHowItWorks: string;
+  loginBtn: string;
+  getStartedBtn: string;
+  tryDemoBtn: string;
+  sampleDataBadge: string;
+  sampleDataBannerDetail: string;
+  clearSampleDataBtn: string;
+  loadSampleDataBtn: string;
+  authLoginTitle: string;
+  authLoginSubtitle: string;
+  authSignupTitle: string;
+  authSignupSubtitle: string;
+  continueWithGoogle: string;
+  continueAsGuestDemo: string;
+  authOrDivider: string;
+  switchToSignup: string;
+  switchToLogin: string;
+  backToHome: string;
   shopTypes: Record<ShopType, string>;
   samplePrompts: string[];
 }
@@ -394,8 +413,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · Smart Ledger & Supplier Sync',
     puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
     greetingPrefix: 'Namaskar',
-    salesProtectedLabel: 'Sales protected by Galla Guru this month',
-    salesProtectedFormulaHint: 'Calculated from stockouts avoided via active/auto-drafted POs plus supplier delays caught before shelves ran dry.',
+    salesProtectedLabel: 'Estimated sales protected this month',
+    salesProtectedFormulaHint: 'Estimated from stockouts avoided via active/auto-drafted POs plus supplier delays caught before shelves ran dry.',
     cardNotificationsTitle: 'Notifications',
     cardInventoryTitle: 'Inventory Health',
     cardDeliveriesTitle: "Today's Deliveries",
@@ -407,6 +426,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickRequestPlaceholder: 'e.g. 20 kg Wheat & 15 Oil cans urgently',
     guruThreeTipsTitle: 'Guru Advice (3 Smart Tips)',
     previewThemeLabel: 'Store Theme',
+    navFeatures: 'Features',
+    navHowItWorks: 'How it works',
+    loginBtn: 'Login',
+    getStartedBtn: 'Get started',
+    tryDemoBtn: 'Try the demo',
+    sampleDataBadge: 'Sample data',
+    sampleDataBannerDetail: 'Exploring with sample store records. Your own added items stay saved if you clear sample data.',
+    clearSampleDataBtn: 'Clear sample data',
+    loadSampleDataBtn: 'Load sample data',
+    authLoginTitle: 'Welcome back to your shop',
+    authLoginSubtitle: 'Sign in with Google or your 10-digit mobile number to open your dashboard.',
+    authSignupTitle: 'Start your digital galla',
+    authSignupSubtitle: 'Create your shop account in under a minute — no password needed.',
+    continueWithGoogle: 'Continue with Google',
+    continueAsGuestDemo: 'Continue as guest (demo)',
+    authOrDivider: 'or use phone number',
+    switchToSignup: 'New shopkeeper? Get started',
+    switchToLogin: 'Already set up? Login',
+    backToHome: 'Back to home',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -609,7 +647,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · Smart Dukaan & Supplier Sync',
     puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
     greetingPrefix: 'Namaskar',
-    salesProtectedLabel: 'Is mahine Galla Guru ne bachayi sale',
+    salesProtectedLabel: 'Estimated bachayi sale (is mahine)',
     salesProtectedFormulaHint: 'Active/auto-drafted POs se bache stockouts aur samay par pakde gaye supplier delays ka total estimate.',
     cardNotificationsTitle: 'Notifications / Alerts',
     cardInventoryTitle: 'Inventory / Stock Health',
@@ -622,6 +660,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickRequestPlaceholder: 'jaise: 20 kg Gehu aur 10 Tel tin bhejo',
     guruThreeTipsTitle: 'Guru Advice (3 Khas Tips)',
     previewThemeLabel: 'Store Theme',
+    navFeatures: 'Features',
+    navHowItWorks: 'Kaise kaam karta hai',
+    loginBtn: 'Login',
+    getStartedBtn: 'Shuru karein',
+    tryDemoBtn: 'Demo dekhein',
+    sampleDataBadge: 'Sample data',
+    sampleDataBannerDetail: 'Abhi sample dukaan ka data dikh raha hai. Aapka add kiya gaya asli stock clear karne par bhi safe rahega.',
+    clearSampleDataBtn: 'Sample data hatayein',
+    loadSampleDataBtn: 'Sample data load karein',
+    authLoginTitle: 'Apni dukaan mein wapas aayein',
+    authLoginSubtitle: 'Dashboard kholne ke liye Google ya apne 10-digit mobile number se login karein.',
+    authSignupTitle: 'Apna digital galla shuru karein',
+    authSignupSubtitle: '1 minute mein account banayein — koi password nahi chahiye.',
+    continueWithGoogle: 'Continue with Google',
+    continueAsGuestDemo: 'Continue as guest (demo)',
+    authOrDivider: 'ya phone number se',
+    switchToSignup: 'Nayi dukaan hai? Sign up karein',
+    switchToLogin: 'Pehle se account hai? Login karein',
+    backToHome: 'Home par wapas',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -824,7 +881,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · स्मार्ट हिसाब और सप्लायर सिंक',
     puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
     greetingPrefix: 'नमस्कार',
-    salesProtectedLabel: 'इस महीने गल्ला गुरु द्वारा बचाई गई बिक्री',
+    salesProtectedLabel: 'इस महीने बचाई गई अनुमानित बिक्री',
     salesProtectedFormulaHint: 'सक्रिय/ऑटो-PO से बचे स्टॉकआउट और समय पर पकड़ी गई सप्लायर देरी का कुल अनुमानित लाभ।',
     cardNotificationsTitle: 'सूचनाएं / अलर्ट',
     cardInventoryTitle: 'साठा / स्टॉक स्थिति',
@@ -837,6 +894,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickRequestPlaceholder: 'जैसे: 20 किलो गेहूं और 15 तेल के डिब्बे भेजें',
     guruThreeTipsTitle: 'गुरु की 3 खास सलाह',
     previewThemeLabel: 'स्टोर थीम',
+    navFeatures: 'विशेषताएं',
+    navHowItWorks: 'कैसे काम करता है',
+    loginBtn: 'लॉगिन',
+    getStartedBtn: 'शुरू करें',
+    tryDemoBtn: 'डेमो देखें',
+    sampleDataBadge: 'सैंपल डेटा',
+    sampleDataBannerDetail: 'अभी सैंपल स्टोर डेटा दिख रहा है। आपके द्वारा जोड़ा गया असली स्टॉक हटाने पर भी सुरक्षित रहेगा।',
+    clearSampleDataBtn: 'सैंपल डेटा हटाएं',
+    loadSampleDataBtn: 'सैंपल डेटा लोड करें',
+    authLoginTitle: 'अपनी दुकान में वापस आएं',
+    authLoginSubtitle: 'डैशबोर्ड खोलने के लिए Google या अपने 10 अंकों के मोबाइल नंबर से लॉगिन करें।',
+    authSignupTitle: 'अपना डिजिटल गल्ला शुरू करें',
+    authSignupSubtitle: 'एक मिनट में दुकान जोड़ें — पासवर्ड की जरूरत नहीं।',
+    continueWithGoogle: 'Google से जारी रखें',
+    continueAsGuestDemo: 'गेस्ट के रूप में जारी रखें (डेमो)',
+    authOrDivider: 'या मोबाइल नंबर से',
+    switchToSignup: 'नए दुकानदार हैं? शुरू करें',
+    switchToLogin: 'पहले से खाता है? लॉगिन करें',
+    backToHome: 'होम पेज पर जाएं',
     shopTypes: {
       kirana: 'किराना / जनरल स्टोर',
       clothing: 'कपड़ा / साड़ी',
@@ -1039,8 +1115,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     puneriTagline: 'तुमचा गल्ला, तुमचा गुरू · वही-खात्याविना स्मार्ट व्यवहार',
     puneriLoadingText: 'थांबा जरा, हिशोब लावतोय...',
     greetingPrefix: 'नमस्कार',
-    salesProtectedLabel: 'या महिन्यात गल्ला गुरूने वाचवलेली विक्री',
-    salesProtectedFormulaHint: 'सक्रिय/ऑटो-PO मुळे टळलेला तुटवडा आणि वेळेवर पकडलेल्या उशीरा डिलिव्हरीतून वाचलेले उत्पन्न.',
+    salesProtectedLabel: 'या महिन्यात वाचवलेली अंदाजे विक्री',
+    salesProtectedFormulaHint: 'सक्रिय/ऑटो-PO मुळे टळलेला तुटवडा आणि वेळेवर पकडलेल्या उशीरा डिलिव्हरीतून वाचलेले अंदाजे उत्पन्न.',
     cardNotificationsTitle: 'सूचना / अलर्ट्स',
     cardInventoryTitle: 'साठा / स्टॉक स्थिती',
     cardDeliveriesTitle: 'आजची डिलिव्हरी',
@@ -1052,6 +1128,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickRequestPlaceholder: 'उदा. २० किलो गहू आणि १५ लिटर तेल तातडीने पाठवा',
     guruThreeTipsTitle: 'गुरूचा सल्ला (३ खास टिप्स)',
     previewThemeLabel: 'दुकानाची थीम',
+    navFeatures: 'वैशिष्ट्ये',
+    navHowItWorks: 'हे कसे काम करते',
+    loginBtn: 'लॉगिन',
+    getStartedBtn: 'सुरू करा',
+    tryDemoBtn: 'डेमो पहा',
+    sampleDataBadge: 'नमुना डेटा',
+    sampleDataBannerDetail: 'सध्या नमुना दुकानाचा डेटा दिसत आहे. तुम्ही स्वतः जोडलेला स्टॉक डेटा साफ केल्यावरही सुरक्षित राहील.',
+    clearSampleDataBtn: 'नमुना डेटा काढा',
+    loadSampleDataBtn: 'नमुना डेटा लोड करा',
+    authLoginTitle: 'तुमच्या दुकानात पुन्हा स्वागत आहे',
+    authLoginSubtitle: 'डॅशबोर्ड उघडण्यासाठी Google किंवा तुमचा १०-अंकी मोबाईल नंबर वापरा.',
+    authSignupTitle: 'तुमचा डिजिटल गल्ला सुरू करा',
+    authSignupSubtitle: 'एका मिनिटात दुकान जोडा — पासवर्डची गरज नाही.',
+    continueWithGoogle: 'Google सह पुढे जा',
+    continueAsGuestDemo: 'अतिथी म्हणून पहा (डेमो)',
+    authOrDivider: 'किंवा मोबाईल नंबर वापरा',
+    switchToSignup: 'नवीन दुकानदार आहात? साइन अप करा',
+    switchToLogin: 'आधीच खाते आहे? लॉगिन करा',
+    backToHome: 'मुख्य पानावर जा',
     shopTypes: {
       kirana: 'किराणा / जनरल स्टोअर',
       clothing: 'कापड / साडी दुकान',

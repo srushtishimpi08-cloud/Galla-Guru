@@ -7,12 +7,13 @@
     --font-sans: 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    --gg-canvas: #fffdf8;
+    --gg-canvas: #fff8e7;
     --gg-surface: #ffffff;
-    --gg-surface-muted: #fef9ee;
-    --gg-accent: #d97706;
+    --gg-surface-muted: #fff4d6;
+    --gg-accent: #f2a900;
     --gg-accent-soft: #fef3c7;
     --gg-kunku: #c1272d;
+    --gg-maroon: #6e141b;
   }
 
   .dark {
@@ -22,12 +23,12 @@
   }
 
   [data-store-theme="kirana"] {
-    --gg-canvas: #fffdf5;
+    --gg-canvas: #fff8e7;
     --gg-surface: #ffffff;
-    --gg-surface-muted: #fffbeb;
-    --gg-accent: #d97706;
+    --gg-surface-muted: #fff4d6;
+    --gg-accent: #f2a900;
     --gg-accent-soft: #fef3c7;
-    --gg-kunku: #b91c1c;
+    --gg-kunku: #c1272d;
   }
 
   .dark [data-store-theme="kirana"] {
@@ -52,10 +53,10 @@
   }
 
   [data-store-theme="classic"] {
-    --gg-canvas: #fffdf9;
+    --gg-canvas: #fff8e7;
     --gg-surface: #ffffff;
-    --gg-surface-muted: #fefce8;
-    --gg-accent: #b45309;
+    --gg-surface-muted: #fef9e7;
+    --gg-accent: #f2a900;
     --gg-accent-soft: #fef3c7;
     --gg-kunku: #c1272d;
   }
@@ -109,10 +110,40 @@
   opacity: 0.7;
 }
 
+/* Landing-only deep warm charcoal pattern & smooth reveal */
+.gg-landing-pattern {
+  background-color: #14110f;
+  background-image:
+    radial-gradient(ellipse 75% 45% at 50% -8%, rgba(245, 184, 46, 0.08), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 24%, rgba(47, 143, 131, 0.06), transparent 60%),
+    linear-gradient(165deg, #14110f 0%, #181411 50%, #1c1714 100%);
+}
+
+.gg-landing-lattice {
+  background-image: radial-gradient(rgba(245, 184, 46, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.gg-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1), transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gg-reveal.gg-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .gg-reveal {
+    opacity: 1;
+    transform: none;
   }
 }
