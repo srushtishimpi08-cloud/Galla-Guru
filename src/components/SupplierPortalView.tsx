@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   Calendar,
   CheckCircle2,
   Clock,
   FileCheck2,
   Loader2,
+  LogOut,
   MapPin,
   MessageSquare,
+  Moon,
   PackageCheck,
   Phone,
   Radar,
   Send,
   Store,
+  Sun,
   Truck,
 } from 'lucide-react';
 import { formatDisplayDate } from '../lib/analytics.ts';
@@ -29,15 +31,28 @@ import type {
   SupplierShopRestockRisk,
 } from '../types/shop.ts';
 import { OrderChatDrawer } from './OrderChatDrawer.tsx';
+import { StandardFooter } from './StandardFooter.tsx';
+
+interface ConnectedShopSummary {
+  shopId: string;
+  shopName: string;
+  address: string;
+  ownerPhone?: string;
+  supplierId: string;
+  pendingOrdersCount: number;
+}
 
 interface SupplierPortalViewProps {
   inviteToken: string;
   shopId?: string;
   preferredSupplierId?: string;
-  embedded?: boolean;
+  supplierProfile?: { name?: string; phone?: string };
+  isSample?: boolean;
   language: Language;
+  theme?: 'light' | 'dark';
   onChangeLanguage: (lang: Language) => void;
-  onExitToShopkeeper?: () => void;
+  onToggleTheme?: () => void;
+  onLogout?: () => void;
 }
 
 interface OrderDraftState {
@@ -62,15 +77,20 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
   inviteToken,
   shopId,
   preferredSupplierId,
-  embedded = false,
+  supplierProfile,
+  isSample = false,
   language,
+  theme = 'light',
   onChangeLanguage,
-  onExitToShopkeeper,
+  onToggleTheme,
+  onLogout,
 }) => {
   const t = TRANSLATIONS[language];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [activeShopId, setActiveShopId] = useState<string>(shopId || '');
+  const [connectedShops, setConnectedShops] = useState<ConnectedShopSummary[]>([]);
   const [shop, setShop] = useState<Partial<ShopProfile> | null>(null);
   const [supplier, setSupplier] = useState<Supplier | null>(null);
   const [allSuppliers, setAllSuppliers] = useState<Supplier[]>([]);
@@ -81,8 +101,8 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
   const [agentEvents, setAgentEvents] = useState<AgentExecutionEvent[]>([]);
 
   // Lightweight supplier connect state
-  const [supName, setSupName] = useState('');
-  const [supPhone, setSupPhone] = useState('');
+  const [supName, setSupName] = useState(supplierProfile?.name || '');
+  const [supPhone, setSupPhone] = useState(supplierProfile?.phone || '');
   const [otpInput, setOtpInput] = useState('4829');
   const [connecting, setConnecting] = useState(false);
 
@@ -108,15 +128,17 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
   const fetchPortalData = useCallback(async () => {
     try {
       const qs = new URLSearchParams();
-      if (shopId) qs.set('shopId', shopId);
+      if (activeShopId) qs.set('shopId', activeShopId);
       if (selectedSupplierId) qs.set('supplierId', selectedSupplierId);
       if (inviteToken && inviteToken !== 'demo') qs.set('token', inviteToken);
+      if (supplierProfile?.phone) qs.set('supplierPhone', supplierProfile.phone);
 
       const res = await fetch(`/api/supplier/portal?${qs.toString()}`);
       const data = (await res.json()) as {
         shop?: Partial<ShopProfile>;
         supplier?: Supplier;
         allSuppliers?: Supplier[];
+        connectedShops?: ConnectedShopSummary[];
         orders?: DeliveryOrder[];
         messages?: OrderChatMessage[];
         restockRisks?: SupplierShopRestockRisk[];
@@ -128,6 +150,8 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
       }
 
       setShop(data.shop);
+      setActiveShopId((prev) => prev || data.shop!.id || '');
+      setConnectedShops(data.connectedShops || []);
       setSupplier(data.supplier);
       setAllSuppliers(data.allSuppliers || [data.supplier]);
       setSelectedSupplierId((prev) => prev || data.supplier!.id);
@@ -160,7 +184,7 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [inviteToken, shopId, selectedSupplierId]);
+  }, [inviteToken, activeShopId, selectedSupplierId, supplierProfile?.phone]);
 
   useEffect(() => {
     void fetchPortalData();
@@ -383,25 +407,33 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
   }
 
   return (
-    <div className={`${embedded ? '' : 'min-h-screen bg-slate-50 dark:bg-slate-950'} text-slate-900 dark:text-slate-100 flex flex-col`}>
-      {!embedded && (
-        <header className="w-full border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            {onExitToShopkeeper && (
-              <button
-                type="button"
-                onClick={onExitToShopkeeper}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Shopkeeper View</span>
-              </button>
-            )}
-            <div className="flex items-center gap-2 font-display font-bold text-base sm:text-lg truncate">
-              <Truck className="w-5 h-5 text-blue-700 dark:text-blue-400 shrink-0" />
-              <span className="truncate">{t.supplierPortalTitle}</span>
-            </div>
-          </div>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+      <div className="gg-paithani-strip" />
+      <header className="w-full border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 font-display font-bold text-base sm:text-lg min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#24756B] to-[#2F8F83] text-white flex items-center justify-center shrink-0">
+            <Truck className="w-4 h-4" />
+          </span>
+          <span className="truncate">{t.supplierPortalTitle}</span>
+          {supplierProfile?.name && (
+            <span className="hidden md:inline text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+              · {supplierProfile.name}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
 
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
             {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
@@ -419,14 +451,83 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
               </button>
             ))}
           </div>
-        </header>
-      )}
 
-      <main className={`flex-1 ${embedded ? 'space-y-4' : 'max-w-5xl w-full mx-auto px-4 py-6 space-y-6'}`}>
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{t.logoutBtn}</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+        {isSample && (
+          <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+            <span className="font-semibold">{t.sampleDataBadge} — {t.supplierPortalLabel}</span>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="font-semibold underline hover:no-underline cursor-pointer"
+              >
+                {t.logoutBtn}
+              </button>
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-4 text-sm text-red-700 dark:text-red-300">
             {error}
           </div>
+        )}
+
+        {connectedShops.length > 0 && (
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <Store className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span>{t.connectedShopsTitle} ({connectedShops.length})</span>
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {connectedShops.map((cs) => {
+                const isSelected = cs.shopId === shop?.id;
+                return (
+                  <button
+                    key={`${cs.shopId}_${cs.supplierId}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveShopId(cs.shopId);
+                      setSelectedSupplierId(cs.supplierId);
+                    }}
+                    className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-950/30 dark:border-blue-500'
+                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {cs.shopName}
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
+                        {cs.pendingOrdersCount} POs
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {cs.address}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {shop && supplier && (
@@ -993,6 +1094,7 @@ export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
           {toastMsg}
         </div>
       )}
+      <StandardFooter language={language} />
     </div>
   );
 };

@@ -155,6 +155,53 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "shopId", "alertKey", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account role and profile binding for strict Shopkeeper or Supplier routing.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["shopkeeper", "supplier"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "warehouseAddress": { "type": "string", "maxLength": 300 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "itemsSupplied": { "type": "array", "description": "Supplied categories for supplier accounts." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "name", "createdAt", "updatedAt"]
+    },
+    "ShopNote": {
+      "title": "ShopNote",
+      "description": "Shopkeeper notebook entry with optional AI-parsed reminder schedule and delivery link.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rawText": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["delivery", "payment", "order", "general"] },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 30 },
+        "time": { "type": "string", "maxLength": 20 },
+        "reminderTime": { "type": "string", "maxLength": 20 },
+        "dayBeforeHeadsUp": { "type": "boolean" },
+        "snoozedUntil": { "type": "string", "maxLength": 30 },
+        "done": { "type": "boolean" },
+        "linkedDeliveryId": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopId", "rawText", "title", "type", "done", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -189,6 +236,14 @@
     "/shops/{shopId}/dismissedAlerts/{alertId}": {
       "schema": { "$ref": "#/entities/AlertDismissal" },
       "description": "Alert keys dismissed by the shop owner."
+    },
+    "/shops/{shopId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ShopNote" },
+      "description": "Shopkeeper notebook entries and reminder schedules."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account role and supplier/shopkeeper metadata."
     }
   }
 }

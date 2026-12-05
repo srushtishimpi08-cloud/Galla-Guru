@@ -105,11 +105,11 @@ export function setStoredLanguage(lang: Language): void {
 export function getStoredTheme(): 'light' | 'dark' {
   try {
     const val = localStorage.getItem(THEME_KEY);
-    if (val === 'dark') return 'dark';
+    if (val === 'light' || val === 'dark') return val;
   } catch {
     // Ignore
   }
-  return 'light';
+  return 'dark';
 }
 
 export function setStoredTheme(theme: 'light' | 'dark'): void {

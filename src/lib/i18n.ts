@@ -162,7 +162,6 @@ export interface Translations {
   resetDemoBtn: string;
   shopkeeperPortalLabel: string;
   supplierPortalLabel: string;
-  splitLiveDemoLabel: string;
   autonomousAgentsTitle: string;
   incomingStockTitle: string;
   growthMissionsTitle: string;
@@ -171,7 +170,6 @@ export interface Translations {
   verifyIncomingBtn: string;
   deliveryZoneLabel: string;
   radiusLabel: string;
-  splitSyncMode: string;
   roleShopkeeper: string;
   roleSupplier: string;
   incomingPoFeedTitle: string;
@@ -206,6 +204,8 @@ export interface Translations {
   loginBtn: string;
   getStartedBtn: string;
   tryDemoBtn: string;
+  demoAsShopkeeper: string;
+  demoAsSupplier: string;
   sampleDataBadge: string;
   sampleDataBannerDetail: string;
   clearSampleDataBtn: string;
@@ -220,6 +220,36 @@ export interface Translations {
   switchToSignup: string;
   switchToLogin: string;
   backToHome: string;
+  roleSelectorTitle: string;
+  roleShopkeeperCard: string;
+  roleSupplierCard: string;
+  roleShopkeeperDesc: string;
+  roleSupplierDesc: string;
+  navNotebook: string;
+  addNoteBtn: string;
+  notebookTitle: string;
+  notebookSubtitle: string;
+  notebookPlaceholder: string;
+  notebookVoiceBtn: string;
+  parseNoteBtn: string;
+  saveNoteBtn: string;
+  savingNoteLabel: string;
+  addDatePrompt: string;
+  remindersTitle: string;
+  noRemindersYet: string;
+  plainNotesTitle: string;
+  reminderStatusUpcoming: string;
+  reminderStatusToday: string;
+  reminderStatusDone: string;
+  reminderStatusMissed: string;
+  addToGoogleCalBtn: string;
+  snoozeOneDayBtn: string;
+  callSupplierBtn: string;
+  markNoteDoneBtn: string;
+  markNoteReceivedBtn: string;
+  enableReminderNotifBtn: string;
+  reminderNotifExplainer: string;
+  connectedShopsTitle: string;
   shopTypes: Record<ShopType, string>;
   samplePrompts: string[];
 }
@@ -241,7 +271,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     demoOtpSubtitle: 'Use the 4-digit code shown below to confirm your phone.',
     verifyOtpBtn: 'Verify & Continue',
     nextStep: 'Continue',
-    instantDemo: 'Load Kirana + Live Sync Demo',
+    instantDemo: 'Load Sample Kirana Store',
     step2Title: 'Pin your location',
     step2Subtitle: 'Search on Google Maps or drop a pin for hyperlocal AI demand & delivery intelligence.',
     searchShopLabel: 'Search shop or warehouse name',
@@ -387,7 +417,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetDemoBtn: 'Load full demo data (8 suppliers)',
     shopkeeperPortalLabel: 'Shopkeeper Portal',
     supplierPortalLabel: 'Supplier Portal',
-    splitLiveDemoLabel: 'Split-Screen Live Sync',
     autonomousAgentsTitle: 'Autonomous Agent Activity',
     incomingStockTitle: 'Incoming Stock (Auto-Pushed Invoices)',
     growthMissionsTitle: 'Hyperlocal Growth Missions',
@@ -396,7 +425,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyIncomingBtn: 'Verify & Stock In',
     deliveryZoneLabel: 'Delivery Zone',
     radiusLabel: 'Radius',
-    splitSyncMode: 'Split-Screen Live Sync',
     roleShopkeeper: 'Shopkeeper',
     roleSupplier: 'Supplier / Wholesaler',
     incomingPoFeedTitle: 'Incoming Purchase Orders',
@@ -431,20 +459,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     loginBtn: 'Login',
     getStartedBtn: 'Get started',
     tryDemoBtn: 'Try the demo',
+    demoAsShopkeeper: 'Demo as shopkeeper',
+    demoAsSupplier: 'Demo as supplier',
     sampleDataBadge: 'Sample data',
     sampleDataBannerDetail: 'Exploring with sample store records. Your own added items stay saved if you clear sample data.',
     clearSampleDataBtn: 'Clear sample data',
     loadSampleDataBtn: 'Load sample data',
-    authLoginTitle: 'Welcome back to your shop',
-    authLoginSubtitle: 'Sign in with Google or your 10-digit mobile number to open your dashboard.',
+    authLoginTitle: 'Welcome back to Galla Guru',
+    authLoginSubtitle: 'Choose your role and sign in with Google or your 10-digit mobile number.',
     authSignupTitle: 'Start your digital galla',
-    authSignupSubtitle: 'Create your shop account in under a minute — no password needed.',
+    authSignupSubtitle: 'Pick your account type and get started in under a minute — no password needed.',
     continueWithGoogle: 'Continue with Google',
     continueAsGuestDemo: 'Continue as guest (demo)',
     authOrDivider: 'or use phone number',
-    switchToSignup: 'New shopkeeper? Get started',
+    switchToSignup: 'New here? Get started',
     switchToLogin: 'Already set up? Login',
     backToHome: 'Back to home',
+    roleSelectorTitle: 'Choose your role',
+    roleShopkeeperCard: "I'm a shopkeeper",
+    roleSupplierCard: "I'm a supplier",
+    roleShopkeeperDesc: 'Track stock, UPI sales, supplier deliveries & reminders.',
+    roleSupplierDesc: 'Manage incoming shop orders, dispatch dates & stock alerts.',
+    navNotebook: 'Notebook',
+    addNoteBtn: 'Add note',
+    notebookTitle: 'Shopkeeper Notebook',
+    notebookSubtitle: 'Write or speak in English, Hindi or Marathi — Galla Guru turns it into dated reminders & delivery links.',
+    notebookPlaceholder: 'e.g. "Gupta ji ka wheat 10 December ko subah aayega" or "Surf Excel kal order karna hai"',
+    notebookVoiceBtn: 'Speak note',
+    parseNoteBtn: 'Understand & Preview',
+    saveNoteBtn: 'Save to Notebook',
+    savingNoteLabel: 'Reading note...',
+    addDatePrompt: 'No date found in this note. Want to add a date for reminders?',
+    remindersTitle: 'Reminders',
+    noRemindersYet: 'No dated reminders yet. Write or speak a note above to set one.',
+    plainNotesTitle: 'General Notes (No Date)',
+    reminderStatusUpcoming: 'Upcoming',
+    reminderStatusToday: 'Today',
+    reminderStatusDone: 'Done',
+    reminderStatusMissed: 'Missed',
+    addToGoogleCalBtn: 'Add to Google Calendar',
+    snoozeOneDayBtn: 'Snooze 1 day',
+    callSupplierBtn: 'Call supplier',
+    markNoteDoneBtn: 'Done',
+    markNoteReceivedBtn: 'Mark received',
+    enableReminderNotifBtn: 'Enable Reminder Alerts',
+    reminderNotifExplainer: 'Allow browser alerts so Galla Guru can notify you at 9:00 AM on due dates and a day before deliveries.',
+    connectedShopsTitle: 'Connected Shops',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -475,7 +535,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     demoOtpSubtitle: 'Phone confirm karne ke liye neeche diya 4-digit code daalein.',
     verifyOtpBtn: 'Verify & Aage Badhein',
     nextStep: 'Aage Badhein',
-    instantDemo: 'Kirana + Live Sync Demo Load Karein',
+    instantDemo: 'Sample Kirana Store Load Karein',
     step2Title: 'Apni Location Pin Karein',
     step2Subtitle: 'Google Maps par search karein ya pin set karein taaki nearby AI demand samajh sake.',
     searchShopLabel: 'Dukaan ya Godown search karein',
@@ -621,7 +681,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetDemoBtn: 'Poora demo data load karein',
     shopkeeperPortalLabel: 'Shopkeeper Portal',
     supplierPortalLabel: 'Supplier Portal',
-    splitLiveDemoLabel: 'Split-Screen Live Sync',
     autonomousAgentsTitle: 'Autonomous Agent Activity',
     incomingStockTitle: 'Incoming Stock (Auto-Pushed Bills)',
     growthMissionsTitle: 'Hyperlocal Growth Missions',
@@ -630,7 +689,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyIncomingBtn: 'Verify & Stock In',
     deliveryZoneLabel: 'Delivery Zone',
     radiusLabel: 'Radius',
-    splitSyncMode: 'Split-Screen Live Sync',
     roleShopkeeper: 'Shopkeeper',
     roleSupplier: 'Supplier / Wholesaler',
     incomingPoFeedTitle: 'Aane Wale Purchase Orders',
@@ -665,20 +723,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     loginBtn: 'Login',
     getStartedBtn: 'Shuru karein',
     tryDemoBtn: 'Demo dekhein',
+    demoAsShopkeeper: 'Demo as shopkeeper',
+    demoAsSupplier: 'Demo as supplier',
     sampleDataBadge: 'Sample data',
     sampleDataBannerDetail: 'Abhi sample dukaan ka data dikh raha hai. Aapka add kiya gaya asli stock clear karne par bhi safe rahega.',
     clearSampleDataBtn: 'Sample data hatayein',
     loadSampleDataBtn: 'Sample data load karein',
-    authLoginTitle: 'Apni dukaan mein wapas aayein',
-    authLoginSubtitle: 'Dashboard kholne ke liye Google ya apne 10-digit mobile number se login karein.',
+    authLoginTitle: 'Galla Guru mein wapas aayein',
+    authLoginSubtitle: 'Apna role chunein aur Google ya 10-digit mobile number se login karein.',
     authSignupTitle: 'Apna digital galla shuru karein',
-    authSignupSubtitle: '1 minute mein account banayein — koi password nahi chahiye.',
+    authSignupSubtitle: 'Apna role chunein aur 1 minute mein shuru karein — koi password nahi.',
     continueWithGoogle: 'Continue with Google',
     continueAsGuestDemo: 'Continue as guest (demo)',
     authOrDivider: 'ya phone number se',
-    switchToSignup: 'Nayi dukaan hai? Sign up karein',
+    switchToSignup: 'Naye user hain? Sign up karein',
     switchToLogin: 'Pehle se account hai? Login karein',
     backToHome: 'Home par wapas',
+    roleSelectorTitle: 'Apna Role Chunein',
+    roleShopkeeperCard: 'Main Shopkeeper hoon',
+    roleSupplierCard: 'Main Supplier hoon',
+    roleShopkeeperDesc: 'Stock, UPI sales, supplier delivery aur reminders track karein.',
+    roleSupplierDesc: 'Dukaanon ke orders, dispatch dates aur stock alerts manage karein.',
+    navNotebook: 'Notebook',
+    addNoteBtn: 'Note likhein',
+    notebookTitle: 'Dukaan Notebook (Vahi)',
+    notebookSubtitle: 'English, Hindi ya Marathi mein likhein ya bolein — Galla Guru reminders aur delivery link khud set karega.',
+    notebookPlaceholder: 'jaise: "Gupta ji ka wheat 10 December ko subah aayega" ya "Surf Excel kal order karna hai"',
+    notebookVoiceBtn: 'Bolkar likhein',
+    parseNoteBtn: 'Samjho & Preview Dekho',
+    saveNoteBtn: 'Notebook mein Save karein',
+    savingNoteLabel: 'Note padh raha hai...',
+    addDatePrompt: 'Is note mein koi date nahi mili. Kya reminder ke liye date jodna chahte hain?',
+    remindersTitle: 'Reminders',
+    noRemindersYet: 'Abhi koi date wala reminder nahi hai. Upar note likhkar ya bolkar set karein.',
+    plainNotesTitle: 'General Notes (Bina Date)',
+    reminderStatusUpcoming: 'Upcoming',
+    reminderStatusToday: 'Aaj (Today)',
+    reminderStatusDone: 'Done',
+    reminderStatusMissed: 'Chhoot gaya (Missed)',
+    addToGoogleCalBtn: 'Google Calendar mein Jodein',
+    snoozeOneDayBtn: '1 din aage badhayein',
+    callSupplierBtn: 'Supplier ko Call',
+    markNoteDoneBtn: 'Done',
+    markNoteReceivedBtn: 'Maal mil gaya',
+    enableReminderNotifBtn: 'Reminder Alerts Chalu Karein',
+    reminderNotifExplainer: 'Browser alerts allow karein taaki Galla Guru aapko subah 9 baje aur delivery se ek din pehle yaad dilaye.',
+    connectedShopsTitle: 'Judi Hui Dukaanein',
     shopTypes: {
       kirana: 'Kirana / Grocery',
       clothing: 'Clothing / Saree',
@@ -709,7 +799,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     demoOtpSubtitle: 'फोन की पुष्टि के लिए नीचे दिया गया 4-अंकीय कोड दर्ज करें।',
     verifyOtpBtn: 'सत्यापित करें और आगे बढ़ें',
     nextStep: 'आगे बढ़ें',
-    instantDemo: 'किराना + लाइव सिंक डेमो लोड करें',
+    instantDemo: 'सैंपल किराना दुकान लोड करें',
     step2Title: 'अपना स्थान पिन करें',
     step2Subtitle: 'Google Maps पर खोजें या नक्शे पर पिन लगाएं ताकि AI आसपास की मांग समझ सके।',
     searchShopLabel: 'दुकान या गोदाम खोजें',
@@ -855,7 +945,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetDemoBtn: 'पूरा डेमो डेटा लोड करें (8 सप्लायर)',
     shopkeeperPortalLabel: 'दुकानदार पोर्टल',
     supplierPortalLabel: 'सप्लायर पोर्टल',
-    splitLiveDemoLabel: 'स्प्लिट-स्क्रीन लाइव सिंक',
     autonomousAgentsTitle: 'ऑटोनॉमस एजेंट गतिविधि',
     incomingStockTitle: 'आने वाला स्टॉक (ऑटो-बिल)',
     growthMissionsTitle: 'लोकल ग्रोथ मिशन',
@@ -864,7 +953,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyIncomingBtn: 'सत्यापित व स्टॉक करें',
     deliveryZoneLabel: 'डिलीवरी ज़ोन',
     radiusLabel: 'दायरा',
-    splitSyncMode: 'स्प्लिट-स्क्रीन लाइव सिंक',
     roleShopkeeper: 'दुकानदार',
     roleSupplier: 'सप्लायर / होलसेलर',
     incomingPoFeedTitle: 'आने वाले परचेज़ ऑर्डर',
@@ -899,20 +987,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     loginBtn: 'लॉगिन',
     getStartedBtn: 'शुरू करें',
     tryDemoBtn: 'डेमो देखें',
+    demoAsShopkeeper: 'दुकानदार डेमो देखें',
+    demoAsSupplier: 'सप्लायर डेमो देखें',
     sampleDataBadge: 'सैंपल डेटा',
     sampleDataBannerDetail: 'अभी सैंपल स्टोर डेटा दिख रहा है। आपके द्वारा जोड़ा गया असली स्टॉक हटाने पर भी सुरक्षित रहेगा।',
     clearSampleDataBtn: 'सैंपल डेटा हटाएं',
     loadSampleDataBtn: 'सैंपल डेटा लोड करें',
-    authLoginTitle: 'अपनी दुकान में वापस आएं',
-    authLoginSubtitle: 'डैशबोर्ड खोलने के लिए Google या अपने 10 अंकों के मोबाइल नंबर से लॉगिन करें।',
+    authLoginTitle: 'गल्ला गुरु में वापस आएं',
+    authLoginSubtitle: 'अपनी भूमिका चुनें और Google या 10 अंकों के मोबाइल नंबर से लॉगिन करें।',
     authSignupTitle: 'अपना डिजिटल गल्ला शुरू करें',
-    authSignupSubtitle: 'एक मिनट में दुकान जोड़ें — पासवर्ड की जरूरत नहीं।',
+    authSignupSubtitle: 'अपनी भूमिका चुनें और एक मिनट में शुरू करें — पासवर्ड की जरूरत नहीं।',
     continueWithGoogle: 'Google से जारी रखें',
     continueAsGuestDemo: 'गेस्ट के रूप में जारी रखें (डेमो)',
     authOrDivider: 'या मोबाइल नंबर से',
-    switchToSignup: 'नए दुकानदार हैं? शुरू करें',
+    switchToSignup: 'नए हैं? शुरू करें',
     switchToLogin: 'पहले से खाता है? लॉगिन करें',
     backToHome: 'होम पेज पर जाएं',
+    roleSelectorTitle: 'अपनी भूमिका चुनें',
+    roleShopkeeperCard: 'मैं दुकानदार हूँ',
+    roleSupplierCard: 'मैं सप्लायर हूँ',
+    roleShopkeeperDesc: 'स्टॉक, UPI बिक्री, सप्लायर डिलीवरी और रिमाइंडर ट्रैक करें।',
+    roleSupplierDesc: 'दुकानों के ऑर्डर, डिस्पैच तारीख और स्टॉक अलर्ट संभालें।',
+    navNotebook: 'नोटबुक',
+    addNoteBtn: 'नोट जोड़ें',
+    notebookTitle: 'दुकान नोटबुक',
+    notebookSubtitle: 'हिंदी, मराठी या अंग्रेजी में लिखें या बोलें — गल्ला गुरु अपने आप रिमाइंडर और डिलीवरी लिंक बना देगा।',
+    notebookPlaceholder: 'जैसे: "गुप्ता जी का गेहूं 10 दिसंबर को सुबह आएगा" या "सर्फ एक्सेल कल ऑर्डर करना है"',
+    notebookVoiceBtn: 'बोलकर लिखें',
+    parseNoteBtn: 'समझें और प्रीव्यू देखें',
+    saveNoteBtn: 'नोटबुक में सेव करें',
+    savingNoteLabel: 'नोट पढ़ा जा रहा है...',
+    addDatePrompt: 'इस नोट में कोई तारीख नहीं मिली। क्या रिमाइंडर के लिए तारीख जोड़ना चाहते हैं?',
+    remindersTitle: 'रिमाइंडर्स',
+    noRemindersYet: 'अभी कोई तारीख वाला रिमाइंडर नहीं है। ऊपर नोट लिखकर या बोलकर सेट करें।',
+    plainNotesTitle: 'सामान्य नोट्स (बिना तारीख)',
+    reminderStatusUpcoming: 'आने वाला',
+    reminderStatusToday: 'आज',
+    reminderStatusDone: 'पूरा हुआ',
+    reminderStatusMissed: 'छूट गया',
+    addToGoogleCalBtn: 'Google Calendar में जोड़ें',
+    snoozeOneDayBtn: '1 दिन आगे बढ़ाएं',
+    callSupplierBtn: 'सप्लायर को कॉल',
+    markNoteDoneBtn: 'पूरा हुआ',
+    markNoteReceivedBtn: 'माल मिल गया',
+    enableReminderNotifBtn: 'रिमाइंडर अलर्ट चालू करें',
+    reminderNotifExplainer: 'ब्राउज़र अलर्ट की अनुमति दें ताकि गल्ला गुरु तय दिन सुबह 9 बजे और डिलीवरी से एक दिन पहले याद दिला सके।',
+    connectedShopsTitle: 'जुड़ी हुई दुकानें',
     shopTypes: {
       kirana: 'किराना / जनरल स्टोर',
       clothing: 'कपड़ा / साड़ी',
@@ -943,7 +1063,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     demoOtpSubtitle: 'फोन नंबर पडताळण्यासाठी खालील 4-अंकी कोड टाका.',
     verifyOtpBtn: 'पडताळा आणि पुढे जा',
     nextStep: 'पुढे जा',
-    instantDemo: 'किराणा + लाईव्ह सिंक डेमो लोड करा',
+    instantDemo: 'नमुना किराणा दुकान लोड करा',
     step2Title: 'तुमचे ठिकाण पिन करा',
     step2Subtitle: 'Google Maps वर शोधा किंवा नकाशावर पिन ठेवा.',
     searchShopLabel: 'दुकानाचे नाव किंवा गोदाम शोधा',
@@ -1089,7 +1209,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetDemoBtn: 'पूर्ण डेमो डेटा लोड करा (8 पुरवठादार)',
     shopkeeperPortalLabel: 'दुकानदार पोर्टल',
     supplierPortalLabel: 'पुरवठादार पोर्टल',
-    splitLiveDemoLabel: 'स्प्लिट-स्क्रीन लाईव्ह सिंक',
     autonomousAgentsTitle: 'ऑटोनॉमस एजंट क्रियाकलाप',
     incomingStockTitle: 'येणारा स्टॉक (ऑटो-बिल)',
     growthMissionsTitle: 'लोकल ग्रोथ मिशन',
@@ -1098,7 +1217,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     verifyIncomingBtn: 'तपासा व स्टॉक करा',
     deliveryZoneLabel: 'डिलिव्हरी झोन',
     radiusLabel: 'परीघ',
-    splitSyncMode: 'स्प्लिट-स्क्रीन लाईव्ह सिंक',
     roleShopkeeper: 'दुकानदार',
     roleSupplier: 'पुरवठादार / होलसेलर',
     incomingPoFeedTitle: 'येणारे परचेस ऑर्डर',
@@ -1133,20 +1251,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     loginBtn: 'लॉगिन',
     getStartedBtn: 'सुरू करा',
     tryDemoBtn: 'डेमो पहा',
+    demoAsShopkeeper: 'दुकानदार डेमो पहा',
+    demoAsSupplier: 'पुरवठादार डेमो पहा',
     sampleDataBadge: 'नमुना डेटा',
     sampleDataBannerDetail: 'सध्या नमुना दुकानाचा डेटा दिसत आहे. तुम्ही स्वतः जोडलेला स्टॉक डेटा साफ केल्यावरही सुरक्षित राहील.',
     clearSampleDataBtn: 'नमुना डेटा काढा',
     loadSampleDataBtn: 'नमुना डेटा लोड करा',
-    authLoginTitle: 'तुमच्या दुकानात पुन्हा स्वागत आहे',
-    authLoginSubtitle: 'डॅशबोर्ड उघडण्यासाठी Google किंवा तुमचा १०-अंकी मोबाईल नंबर वापरा.',
+    authLoginTitle: 'गल्ला गुरुमध्ये पुन्हा स्वागत आहे',
+    authLoginSubtitle: 'तुमची भूमिका निवडा आणि Google किंवा १०-अंकी मोबाईल नंबर वापरून लॉगिन करा.',
     authSignupTitle: 'तुमचा डिजिटल गल्ला सुरू करा',
-    authSignupSubtitle: 'एका मिनिटात दुकान जोडा — पासवर्डची गरज नाही.',
+    authSignupSubtitle: 'तुमची भूमिका निवडा आणि एका मिनिटात सुरू करा — पासवर्डची गरज नाही.',
     continueWithGoogle: 'Google सह पुढे जा',
     continueAsGuestDemo: 'अतिथी म्हणून पहा (डेमो)',
     authOrDivider: 'किंवा मोबाईल नंबर वापरा',
-    switchToSignup: 'नवीन दुकानदार आहात? साइन अप करा',
+    switchToSignup: 'नवीन आहात? साइन अप करा',
     switchToLogin: 'आधीच खाते आहे? लॉगिन करा',
     backToHome: 'मुख्य पानावर जा',
+    roleSelectorTitle: 'तुमची भूमिका निवडा',
+    roleShopkeeperCard: 'मी दुकानदार आहे',
+    roleSupplierCard: 'मी पुरवठादार आहे',
+    roleShopkeeperDesc: 'स्टॉक, UPI विक्री, पुरवठादार डिलिव्हरी आणि रिमाइंडर्स पहा.',
+    roleSupplierDesc: 'दुकानांचे ऑर्डर्स, पाठवण्याच्या तारखा आणि स्टॉक अलर्ट पहा.',
+    navNotebook: 'वही',
+    addNoteBtn: 'नोंद लिहा',
+    notebookTitle: 'दुकानाची वही',
+    notebookSubtitle: 'मराठी, हिंदी किंवा इंग्रजीत लिहा किंवा बोला — गल्ला गुरु आपोआप रिमाइंडर आणि डिलिव्हरी लिंक सेट करेल.',
+    notebookPlaceholder: 'उदा. "शर्मा ट्रेडर्सला ८ तारखेला पेमेंट करायचं" किंवा "गुप्तांचा गहू १० डिसेंबरला सकाळी येईल"',
+    notebookVoiceBtn: 'बोलून लिहा',
+    parseNoteBtn: 'समजून घ्या व पहा',
+    saveNoteBtn: 'वहीत जतन करा',
+    savingNoteLabel: 'नोंद वाचत आहे...',
+    addDatePrompt: 'या नोंदीत तारीख सापडली नाही. रिमाइंडरसाठी तारीख जोडायची का?',
+    remindersTitle: 'रिमाइंडर्स',
+    noRemindersYet: 'अद्याप तारीख असलेला कोणताही रिमाइंडर नाही. वर नोंद लिहा किंवा बोला.',
+    plainNotesTitle: 'सामान्य नोंदी (तारीख नसलेल्या)',
+    reminderStatusUpcoming: 'येणारे',
+    reminderStatusToday: 'आज',
+    reminderStatusDone: 'पूर्ण झाले',
+    reminderStatusMissed: 'चुकलेले',
+    addToGoogleCalBtn: 'Google Calendar मध्ये जोडा',
+    snoozeOneDayBtn: '१ दिवस पुढे ढकला',
+    callSupplierBtn: 'पुरवठादाराला कॉल',
+    markNoteDoneBtn: 'पूर्ण झाले',
+    markNoteReceivedBtn: 'माल मिळाला',
+    enableReminderNotifBtn: 'रिमाइंडर अलर्ट सुरू करा',
+    reminderNotifExplainer: 'ब्राउझर अलर्ट सुरू ठेवा जेणेकरून गल्ला गुरु ठरलेल्या दिवशी सकाळी ९ वाजता आणि डिलिव्हरीच्या आदल्या दिवशी आठवण करून देईल.',
+    connectedShopsTitle: 'जोडलेली दुकाने',
     shopTypes: {
       kirana: 'किराणा / जनरल स्टोअर',
       clothing: 'कापड / साडी दुकान',

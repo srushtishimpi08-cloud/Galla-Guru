@@ -1,26 +1,37 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Loader2, Phone, Store } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Loader2, Moon, Phone, Store, Sun, Truck } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n.ts';
-import type { Language } from '../types/shop.ts';
+import type { Language, UserRole } from '../types/shop.ts';
 import {
   ChaiCupSvg,
   DagdushethArchSvg,
   ModakSvg,
   PuneriPatyaHeading,
 } from './PuneriIllustrations.tsx';
+import { StandardFooter } from './StandardFooter.tsx';
 
 export type AuthMode = 'login' | 'signup';
 
 interface AuthScreenProps {
   mode: AuthMode;
   language: Language;
+  theme?: 'light' | 'dark';
   authBusy?: boolean;
+  initialRole?: UserRole;
+  lockRole?: boolean;
+  inviteShopName?: string;
   onChangeMode: (mode: AuthMode) => void;
   onChangeLanguage: (lang: Language) => void;
+  onToggleTheme?: () => void;
   onBackHome: () => void;
-  onGoogleContinue: () => Promise<void>;
-  onPhoneVerified: (payload: { ownerName: string; ownerPhone: string; mode: AuthMode }) => void;
-  onContinueAsGuest: () => void;
+  onGoogleContinue: (role: UserRole) => Promise<void>;
+  onPhoneVerified: (payload: {
+    ownerName: string;
+    ownerPhone: string;
+    mode: AuthMode;
+    role: UserRole;
+  }) => void;
+  onContinueAsGuest: (role: UserRole) => void;
 }
 
 const DEMO_CODE = '123456';
@@ -28,20 +39,30 @@ const DEMO_CODE = '123456';
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   mode,
   language,
+  theme = 'light',
   authBusy = false,
+  initialRole = 'shopkeeper',
+  lockRole = false,
+  inviteShopName,
   onChangeMode,
   onChangeLanguage,
+  onToggleTheme,
   onBackHome,
   onGoogleContinue,
   onPhoneVerified,
   onContinueAsGuest,
 }) => {
   const t = TRANSLATIONS[language];
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [otpInput, setOtpInput] = useState(DEMO_CODE);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRole(initialRole);
+  }, [initialRole]);
 
   const handlePhoneSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,9 +90,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     setErrorMsg(null);
     onPhoneVerified({
-      ownerName: ownerName.trim() || 'Shopkeeper',
+      ownerName: ownerName.trim() || (role === 'supplier' ? 'Supplier' : 'Shopkeeper'),
       ownerPhone: cleanPhone,
       mode,
+      role,
     });
   };
 
@@ -98,21 +120,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 p-0.5 bg-amber-100/70 dark:bg-slate-800 rounded-lg border border-amber-200/70 dark:border-slate-700">
-          {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleTheme && (
             <button
-              key={code}
               type="button"
-              onClick={() => onChangeLanguage(code)}
-              className={`px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                language === code
-                  ? 'bg-white dark:bg-slate-900 text-[#6E141B] dark:text-amber-200 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="p-2 rounded-lg border border-amber-200/80 dark:border-slate-700 bg-amber-50/70 dark:bg-slate-800 text-[#6E141B] dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-slate-700 cursor-pointer shrink-0"
             >
-              {code === 'en' ? 'EN' : code === 'hinglish' ? 'Hinglish' : code === 'hi' ? 'हिंदी' : 'मराठी'}
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
-          ))}
+          )}
+          <div className="flex items-center gap-0.5 p-0.5 bg-amber-100/70 dark:bg-slate-800 rounded-lg border border-amber-200/70 dark:border-slate-700">
+            {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onChangeLanguage(code)}
+                className={`px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  language === code
+                    ? 'bg-white dark:bg-slate-900 text-[#6E141B] dark:text-amber-200 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {code === 'en' ? 'EN' : code === 'hinglish' ? 'Hinglish' : code === 'hi' ? 'हिंदी' : 'मराठी'}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -138,7 +173,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           {/* Right Form Card */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xs space-y-5">
             {/* Login / Sign up Toggle */}
             <div className="flex items-center justify-between gap-3 border-b border-amber-100 dark:border-slate-800 pb-4">
               <h2 className="text-xl font-display font-bold text-[#6E141B] dark:text-amber-100">
@@ -178,11 +213,88 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             </div>
 
+            {lockRole && role === 'supplier' && (
+              <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30 px-3.5 py-2.5 text-xs text-teal-900 dark:text-teal-200 flex items-center gap-2">
+                <Truck className="w-4 h-4 shrink-0 text-teal-700 dark:text-teal-400" />
+                <span>
+                  {inviteShopName
+                    ? `${t.supplierConnectTitle}: ${inviteShopName}`
+                    : t.supplierConnectTitle}
+                </span>
+              </div>
+            )}
+
+            {/* Explicit Role Selector: Shopkeeper vs Supplier */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                {t.roleSelectorTitle}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={lockRole}
+                  onClick={() => setRole('shopkeeper')}
+                  className={`text-left p-3 rounded-xl border transition-colors flex items-start gap-2.5 cursor-pointer disabled:cursor-default ${
+                    role === 'shopkeeper'
+                      ? 'border-[#C1272D] bg-[#FFF8E7] dark:bg-amber-950/30 dark:border-[#F5B82E]'
+                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 opacity-75'
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      role === 'shopkeeper'
+                        ? 'bg-[#C1272D] text-white dark:bg-[#F5B82E] dark:text-[#14110F]'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Store className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-slate-900 dark:text-slate-50">
+                      {t.roleShopkeeperCard}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      {t.roleShopkeeperDesc}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={lockRole}
+                  onClick={() => setRole('supplier')}
+                  className={`text-left p-3 rounded-xl border transition-colors flex items-start gap-2.5 cursor-pointer disabled:cursor-default ${
+                    role === 'supplier'
+                      ? 'border-[#24756B] bg-teal-50/60 dark:bg-teal-950/30 dark:border-[#2F8F83]'
+                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 opacity-75'
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      role === 'supplier'
+                        ? 'bg-[#24756B] text-white dark:bg-[#2F8F83] dark:text-[#14110F]'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Truck className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-slate-900 dark:text-slate-50">
+                      {t.roleSupplierCard}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      {t.roleSupplierDesc}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
             {/* Option 1: Continue with Google */}
             <button
               type="button"
               disabled={authBusy}
-              onClick={() => void onGoogleContinue()}
+              onClick={() => void onGoogleContinue(role)}
               className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-semibold text-slate-900 dark:text-slate-100 transition-colors cursor-pointer disabled:opacity-60 min-h-[46px]"
             >
               {authBusy ? (
@@ -300,10 +412,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="pt-4 border-t border-amber-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={onContinueAsGuest}
+                onClick={() => onContinueAsGuest(role)}
                 className="px-4 py-2 rounded-lg border border-amber-300 dark:border-slate-700 bg-[#FFF8E7] dark:bg-slate-800 text-xs font-semibold text-[#6E141B] dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
               >
-                {t.continueAsGuestDemo}
+                {role === 'supplier' ? t.demoAsSupplier : t.demoAsShopkeeper}
               </button>
 
               <button
@@ -321,6 +433,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
       </main>
+      <StandardFooter language={language} />
     </div>
   );
 };
+

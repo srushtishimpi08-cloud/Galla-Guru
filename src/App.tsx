@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Bell,
+  BookOpen,
   Bot,
-  Columns2,
   IndianRupee,
   Info,
   LayoutDashboard,
@@ -26,6 +26,7 @@ import { GuruAssistantView } from './components/GuruAssistantView.tsx';
 import { InventoryView } from './components/InventoryView.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { LiveDemoSimulatorBar } from './components/LiveDemoSimulatorBar.tsx';
+import { NotebookView } from './components/NotebookView.tsx';
 import { OrderChatDrawer } from './components/OrderChatDrawer.tsx';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls.tsx';
 import { SalesUpiView } from './components/SalesUpiView.tsx';
@@ -35,21 +36,28 @@ import {
   type SetupCompletionPayload,
   type SupplierSetupPayload,
 } from './components/ShopSetupWizard.tsx';
-import { SplitScreenSyncView } from './components/SplitScreenSyncView.tsx';
 import { SupplierPortalView } from './components/SupplierPortalView.tsx';
 import { SuppliersView } from './components/SuppliersView.tsx';
 import { TwoFactorModal } from './components/TwoFactorModal.tsx';
+import { StandardFooter } from './components/StandardFooter.tsx';
 import {
+  addOneDayIso,
   buildSupplierDraftMessage,
   buildWhatsAppLink,
   computeShopAnalytics,
   generateSmartAlerts,
+  getEffectiveNoteDate,
+  getIstTodayKey,
+  isNoteAlertDueToday,
 } from './lib/analytics.ts';
 import { createCleanShopState, createSeededShopState } from './lib/demoSeed.ts';
 import { ModakSvg } from './components/PuneriIllustrations.tsx';
 import {
   auth,
+  deleteShopNoteFromFirestore,
   loadShopFromFirestore,
+  loadUserProfileFromFirestore,
+  saveUserProfileToFirestore,
   signInWithGoogleAccount,
   signOutAccount,
   subscribeToShopRealtime,
@@ -57,7 +65,7 @@ import {
   testConnection,
 } from './lib/firebase.ts';
 import { TRANSLATIONS } from './lib/i18n.ts';
-import { dispatchInventoryPushAlerts } from './lib/notifications.ts';
+import { dispatchInventoryPushAlerts, dispatchNoteReminders } from './lib/notifications.ts';
 import {
   clearShopStateOffline,
   getStoredLanguage,
@@ -81,27 +89,58 @@ import type {
   Language,
   OrderChatMessage,
   PasteMessageProposal,
+  ShopNote,
   ShopState,
   ShopType,
   SmartAlert,
   Supplier,
+  SupplierSession,
   UpiTransaction,
-  WorkspaceMode,
+  UserRole,
 } from './types/shop.ts';
 
-type NavTab = 'dashboard' | 'sales' | 'inventory' | 'suppliers' | 'assistant' | 'settings';
+type NavTab =
+  | 'dashboard'
+  | 'sales'
+  | 'inventory'
+  | 'suppliers'
+  | 'notebook'
+  | 'assistant'
+  | 'settings';
 
-function getInitialPortalToken(): string | null {
+function getInviteTokenFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const invite = params.get('invite');
   if (invite && invite.trim()) return invite.trim();
-  if (params.get('supplierDemo') === '1') return 'gg_sup_kirana_1';
   return null;
+}
+
+function stripCrossRoleUrlParams(): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  if (params.has('invite')) {
+    params.delete('invite');
+    changed = true;
+  }
+  if (params.has('supplierDemo')) {
+    params.delete('supplierDemo');
+    changed = true;
+  }
+  if (window.location.hash) {
+    changed = true;
+  }
+  if (changed) {
+    const qs = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }
 }
 
 type EntryScreen = 'landing' | 'auth' | 'setup';
 const PHONE_ACCOUNTS_KEY = 'gg_phone_accounts_v1';
+const SUPPLIER_ACCOUNTS_KEY = 'gg_supplier_accounts_v1';
+const ACTIVE_SUPPLIER_SESSION_KEY = 'gg_active_supplier_session_v1';
 
 function loadPhoneAccount(phone: string): ShopState | null {
   try {
@@ -126,29 +165,79 @@ function savePhoneAccount(state: ShopState): void {
   }
 }
 
+function loadSupplierAccount(phone: string): SupplierSession | null {
+  try {
+    const raw = localStorage.getItem(SUPPLIER_ACCOUNTS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, SupplierSession>;
+    return map[phone] || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSupplierAccount(session: SupplierSession): void {
+  try {
+    if (!session.phone || session.isDemo) return;
+    const raw = localStorage.getItem(SUPPLIER_ACCOUNTS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, SupplierSession>) : {};
+    map[session.phone] = session;
+    localStorage.setItem(SUPPLIER_ACCOUNTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function loadActiveSupplierSession(): SupplierSession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SUPPLIER_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as SupplierSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveSupplierSession(session: SupplierSession | null): void {
+  try {
+    if (!session) {
+      localStorage.removeItem(ACTIVE_SUPPLIER_SESSION_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_SUPPLIER_SESSION_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore storage error
+  }
+}
+
 export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
   const initialLang = getStoredLanguage();
   const [language, setLanguage] = useState<Language>(initialLang || 'en');
-  const [entryScreen, setEntryScreen] = useState<EntryScreen>('landing');
-  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(getInviteTokenFromUrl);
+  const [inviteShopName, setInviteShopName] = useState<string | undefined>(undefined);
+  const [entryScreen, setEntryScreen] = useState<EntryScreen>(() =>
+    getInviteTokenFromUrl() ? 'auth' : 'landing'
+  );
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    getInviteTokenFromUrl() ? 'signup' : 'login'
+  );
   const [pendingVerifiedUser, setPendingVerifiedUser] = useState<{
     ownerName?: string;
     ownerPhone?: string;
     skipStep1?: boolean;
+    role?: UserRole;
   } | null>(null);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(getStoredTheme);
   const [storeThemePref, setStoreThemePref] = useState<StoreThemePreference>('auto');
+  const [activeRole, setActiveRole] = useState<UserRole | null>(null);
+  const [supplierSession, setSupplierSession] = useState<SupplierSession | null>(null);
   const [shopState, setShopState] = useState<ShopState | null>(null);
   const [booting, setBooting] = useState(true);
   const [forceSetup, setForceSetup] = useState(false);
-  const [portalToken, setPortalToken] = useState<string | null>(getInitialPortalToken);
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('shopkeeper');
-  const [preferredSupplierId, setPreferredSupplierId] = useState<string>('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [activeChatOrderId, setActiveChatOrderId] = useState<string | null>(null);
@@ -164,6 +253,8 @@ export default function App() {
 
   const shopStateRef = useRef<ShopState | null>(null);
   shopStateRef.current = shopState;
+  const activeRoleRef = useRef<UserRole | null>(null);
+  activeRoleRef.current = activeRole;
 
   // Google Maps quota listener
   useEffect(() => {
@@ -200,16 +291,40 @@ export default function App() {
     }
   }, []);
 
-  // Boot offline store & Firestore connectivity check
+  // Boot offline store, supplier session, invite metadata, & Firestore connectivity check
   useEffect(() => {
     let mounted = true;
     (async () => {
       void testConnection();
+      if (pendingInviteToken) {
+        try {
+          const res = await fetch(`/api/supplier/portal?token=${encodeURIComponent(pendingInviteToken)}`);
+          if (res.ok && mounted) {
+            const data = (await res.json()) as { shop?: { shopName?: string } };
+            if (data.shop?.shopName) {
+              setInviteShopName(data.shop.shopName);
+            }
+          }
+        } catch {
+          // Ignore network error during invite preview fetch
+        }
+      }
+
+      const cachedSupplier = loadActiveSupplierSession();
+      if (mounted && cachedSupplier) {
+        setSupplierSession(cachedSupplier);
+        setActiveRole('supplier');
+        stripCrossRoleUrlParams();
+        setBooting(false);
+        return;
+      }
+
       const cached = await loadShopStateOffline();
       if (mounted && cached) {
         const normalized: ShopState = {
           ...cached,
           orderMessages: cached.orderMessages || [],
+          notes: cached.notes || [],
           dismissedAlertKeys: cached.dismissedAlertKeys || [],
           isSampleData:
             cached.isSampleData !== undefined
@@ -217,6 +332,8 @@ export default function App() {
               : cached.shop.id === 'demo_shop_1' || cached.transactions.some((tx) => tx.source === 'demo'),
         };
         setShopState(normalized);
+        setActiveRole('shopkeeper');
+        stripCrossRoleUrlParams();
         void pushStateToServerHub(normalized);
         if (normalized.shop.language) {
           setLanguage(normalized.shop.language);
@@ -230,21 +347,56 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, [pushStateToServerHub]);
+  }, [pushStateToServerHub, pendingInviteToken]);
 
-  // Firebase Auth listener
+  // Keep browser URL isolated from cross-role parameters while signed in
+  useEffect(() => {
+    if (activeRole === 'shopkeeper' || activeRole === 'supplier') {
+      stripCrossRoleUrlParams();
+    }
+  }, [activeRole, activeTab]);
+
+  // Firebase Auth listener (restores strictly according to stored user role)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
-      if (user) {
+      if (user && user.emailVerified) {
         try {
+          const profile = await loadUserProfileFromFirestore(user.uid);
+          if (profile?.role === 'supplier') {
+            const supSession: SupplierSession = {
+              supplierId: profile.supplierId || `sup_${user.uid}`,
+              ownerUid: user.uid,
+              name: profile.name || user.displayName || 'Supplier',
+              phone: profile.phone || '',
+              warehouseAddress: profile.warehouseAddress,
+              lat: profile.lat ?? 28.5494,
+              lng: profile.lng ?? 77.2732,
+              radiusMeters: profile.radiusMeters ?? 5000,
+              itemsSupplied: profile.itemsSupplied || ['Grocery'],
+              inviteToken: 'demo',
+              shopId: profile.shopId || 'demo_shop_1',
+              isDemo: false,
+            };
+            setSupplierSession(supSession);
+            saveActiveSupplierSession(supSession);
+            setActiveRole('supplier');
+            setShopState(null);
+            setSyncStatus('Synced Supplier Account');
+            return;
+          }
+
           const remote = await loadShopFromFirestore(user.uid);
           if (remote) {
             const normalizedRemote: ShopState = {
               ...remote,
+              notes: remote.notes || [],
               isSampleData: remote.transactions.some((tx) => tx.source === 'demo'),
             };
             setShopState(normalizedRemote);
+            setActiveRole('shopkeeper');
+            setSupplierSession(null);
+            saveActiveSupplierSession(null);
             await saveShopStateOffline(normalizedRemote);
             void pushStateToServerHub(normalizedRemote);
             setSyncStatus('Synced with Firestore');
@@ -257,9 +409,19 @@ export default function App() {
     return () => unsub();
   }, [pushStateToServerHub]);
 
-  // Real-time Firestore snapshot listener when signed in
+  // Real-time Firestore snapshot listener when signed in as Shopkeeper with an owned, non-demo shop
   useEffect(() => {
-    if (!firebaseUser || !shopState?.shop.id) return;
+    if (
+      activeRole !== 'shopkeeper' ||
+      !firebaseUser ||
+      !firebaseUser.emailVerified ||
+      !shopState?.shop.id ||
+      shopState.shop.id === 'demo_shop_1' ||
+      shopState.isSampleData ||
+      (shopState.shop.ownerUid && shopState.shop.ownerUid !== firebaseUser.uid)
+    ) {
+      return;
+    }
     const unsub = subscribeToShopRealtime(shopState.shop.id, firebaseUser.uid, {
       onDeliveries: (deliveries) => {
         const current = shopStateRef.current;
@@ -281,12 +443,12 @@ export default function App() {
       },
     });
     return () => unsub();
-  }, [firebaseUser, shopState?.shop.id]);
+  }, [activeRole, firebaseUser, shopState?.shop.id, shopState?.isSampleData, shopState?.shop.ownerUid]);
 
-  // Real-time SSE listener for instant Supplier Portal updates (confirmations, delays, proposals, chat)
+  // Real-time SSE listener for instant Supplier Portal updates (Shopkeeper mode only)
   useEffect(() => {
     const activeShopId = shopState?.shop.id;
-    if (!activeShopId || portalToken) return;
+    if (activeRole !== 'shopkeeper' || !activeShopId) return;
 
     const es = new EventSource(`/api/realtime/${encodeURIComponent(activeShopId)}`);
 
@@ -375,7 +537,7 @@ export default function App() {
     return () => {
       es.close();
     };
-  }, [shopState?.shop.id, portalToken, showToast]);
+  }, [activeRole, shopState?.shop.id, showToast]);
 
   // Persist shop state offline + server hub + optional Firestore sync
   const commitState = useCallback(
@@ -393,7 +555,13 @@ export default function App() {
       if (options?.syncServer !== false) {
         void pushStateToServerHub(next);
       }
-      if (firebaseUser) {
+      if (
+        firebaseUser &&
+        firebaseUser.emailVerified &&
+        next.shop.id !== 'demo_shop_1' &&
+        !next.isSampleData &&
+        (!next.shop.ownerUid || next.shop.ownerUid === firebaseUser.uid)
+      ) {
         void syncShopStateToFirestore(next, firebaseUser.uid)
           .then(() => setSyncStatus(`Synced · ${new Date().toLocaleTimeString('en-IN')}`))
           .catch(() => setSyncStatus('Cached offline (pending sync)'));
@@ -433,6 +601,20 @@ export default function App() {
       payload.suppliers
     );
     commitState(clean);
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void saveUserProfileToFirestore(firebaseUser.uid, {
+        role: 'shopkeeper',
+        name: clean.shop.ownerName,
+        phone: clean.shop.ownerPhone,
+        shopId: clean.shop.id,
+      }).catch(() => {
+        // Ignore non-fatal profile metadata sync errors
+      });
+    }
+    setActiveRole('shopkeeper');
+    setSupplierSession(null);
+    saveActiveSupplierSession(null);
+    stripCrossRoleUrlParams();
     setPendingVerifiedUser(null);
     setForceSetup(false);
     setEntryScreen('landing');
@@ -440,23 +622,47 @@ export default function App() {
     showToast(`${clean.shop.shopName} is ready.`);
   };
 
-  const handleLaunchInstantDemo = (shopType: ShopType) => {
+  const handleLaunchShopkeeperDemo = (shopType: ShopType = 'kirana') => {
     const seeded = createSeededShopState({ id: 'demo_shop_1', shopType, language }, language);
+    setSupplierSession(null);
+    saveActiveSupplierSession(null);
+    setActiveRole('shopkeeper');
     commitState(seeded);
     setPendingVerifiedUser(null);
+    setPendingInviteToken(null);
+    stripCrossRoleUrlParams();
     setForceSetup(false);
-    setWorkspaceMode('shopkeeper');
     setActiveTab('dashboard');
     showToast('Loaded sample kirana store. Add real items anytime or clear sample data.');
   };
 
-  const handleLaunchLiveSyncDemo = () => {
+  const handleLaunchSupplierDemo = () => {
     const seeded = createSeededShopState({ id: 'demo_shop_1', shopType: 'kirana', language }, language);
-    commitState(seeded);
+    void pushStateToServerHub(seeded);
+    const primarySup = seeded.suppliers[0];
+    const demoSession: SupplierSession = {
+      supplierId: primarySup?.id || 'sup_demo_1',
+      name: primarySup?.name || 'Sharma Traders',
+      phone: primarySup?.phone || '9811223344',
+      warehouseAddress: primarySup?.warehouseAddress || 'Okhla Phase II Wholesale Hub, New Delhi',
+      lat: primarySup?.lat ?? 28.5494,
+      lng: primarySup?.lng ?? 77.2732,
+      radiusMeters: primarySup?.radiusMeters ?? 5000,
+      itemsSupplied: primarySup?.itemsSupplied || ['Cooking Oil', 'Soap', 'Biscuits', 'Tea'],
+      inviteToken: primarySup?.inviteToken || 'demo',
+      shopId: seeded.shop.id,
+      isDemo: true,
+    };
+    setShopState(null);
+    void clearShopStateOffline();
+    setSupplierSession(demoSession);
+    saveActiveSupplierSession(demoSession);
+    setActiveRole('supplier');
     setPendingVerifiedUser(null);
+    setPendingInviteToken(null);
+    stripCrossRoleUrlParams();
     setForceSetup(false);
-    setWorkspaceMode('split');
-    showToast('Launched Split-Screen Live Sync Demo with sample data.');
+    showToast(`Opened Supplier Demo as ${demoSession.name}.`);
   };
 
   const handleClearSampleData = () => {
@@ -501,6 +707,7 @@ export default function App() {
       agentEvents: (shopState.agentEvents || []).filter((a) => !demoAgentIds.has(a.id)),
       growthMissions: (shopState.growthMissions || []).filter((m) => !demoMissionIds.has(m.id)),
       orderMessages: (shopState.orderMessages || []).filter((m) => !m.id.startsWith('chat_seed_')),
+      notes: (shopState.notes || []).filter((n) => !n.isSample),
       neighborhoodIntel: shopState.shop.id === 'demo_shop_1' ? undefined : shopState.neighborhoodIntel,
       isSampleData: false,
     };
@@ -508,54 +715,65 @@ export default function App() {
     showToast('Sample data cleared. Your real records remain.');
   };
 
+  const connectInviteIfNeeded = async (
+    token: string,
+    profile: { name: string; phone?: string; warehouseAddress?: string; lat?: number; lng?: number; radiusMeters?: number }
+  ): Promise<{ supplierId?: string; shopId?: string }> => {
+    try {
+      const res = await fetch('/api/supplier/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inviteToken: token,
+          supplierName: profile.name,
+          businessName: profile.name,
+          phone: profile.phone || '9811223344',
+          warehouseAddress: profile.warehouseAddress,
+          lat: profile.lat,
+          lng: profile.lng,
+          radiusMeters: profile.radiusMeters,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          supplier?: { id?: string };
+          shopId?: string;
+        };
+        return {
+          supplierId: data.supplier?.id,
+          shopId: data.shopId,
+        };
+      }
+    } catch {
+      // Fallback to invite token portal load
+    }
+    return {};
+  };
+
   const handleCompleteSupplierSetup = async (payload: SupplierSetupPayload) => {
-    const baseState =
-      shopStateRef.current ||
-      createSeededShopState({ id: 'demo_shop_1', shopType: 'kirana', language }, language);
-    const primarySup = baseState.suppliers[0];
-    const targetId = primarySup?.id || `sup_${Date.now()}`;
-    const updatedSupplier: Supplier = {
-      ...(primarySup || {
-        id: targetId,
-        name: payload.name,
-        phone: payload.phone,
-        itemsSupplied: payload.itemsSupplied,
-        typicalDeliveryTime: '1 day',
-      }),
-      name: payload.name,
-      businessName: payload.name,
-      phone: payload.phone,
-      warehouseAddress: payload.warehouseAddress,
-      lat: payload.lat,
-      lng: payload.lng,
-      radiusMeters: payload.radiusMeters,
-      itemsSupplied:
-        payload.itemsSupplied.length > 0
-          ? payload.itemsSupplied
-          : primarySup?.itemsSupplied || ['Grocery'],
-      connectionStatus: 'Connected',
-      connectedAt: new Date().toISOString(),
-    };
+    let targetShopId = 'demo_shop_1';
+    let targetSupplierId = firebaseUser ? `sup_${firebaseUser.uid}` : `sup_${Date.now()}`;
+    const inviteTok = pendingInviteToken || 'demo';
 
-    const nextState: ShopState = {
-      ...baseState,
-      suppliers: primarySup
-        ? [updatedSupplier, ...baseState.suppliers.slice(1)]
-        : [updatedSupplier, ...baseState.suppliers],
-    };
+    if (pendingInviteToken) {
+      const linked = await connectInviteIfNeeded(pendingInviteToken, payload);
+      if (linked.supplierId) targetSupplierId = linked.supplierId;
+      if (linked.shopId) targetShopId = linked.shopId;
+    }
 
-    commitState(nextState);
-    setPreferredSupplierId(updatedSupplier.id);
-    setForceSetup(false);
-    setWorkspaceMode('supplier');
+    // Ensure server hub has at least a baseline shop if connecting outside existing shop
+    if (!pendingInviteToken && !shopStateRef.current) {
+      const seeded = createSeededShopState({ id: 'demo_shop_1', shopType: 'kirana', language }, language);
+      void pushStateToServerHub(seeded);
+    }
 
     try {
       await fetch('/api/supplier/location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          shopId: nextState.shop.id,
-          supplierId: updatedSupplier.id,
+          shopId: targetShopId,
+          supplierId: targetSupplierId,
           name: payload.name,
           phone: payload.phone,
           warehouseAddress: payload.warehouseAddress,
@@ -565,8 +783,52 @@ export default function App() {
         }),
       });
     } catch {
-      // Offline fallback already saved
+      // Offline fallback still saves local session
     }
+
+    const session: SupplierSession = {
+      supplierId: targetSupplierId,
+      ownerUid: firebaseUser?.uid,
+      name: payload.name,
+      phone: payload.phone,
+      warehouseAddress: payload.warehouseAddress,
+      lat: payload.lat,
+      lng: payload.lng,
+      radiusMeters: payload.radiusMeters,
+      itemsSupplied:
+        payload.itemsSupplied.length > 0 ? payload.itemsSupplied : ['Grocery', 'Oil', 'Flour'],
+      inviteToken: inviteTok,
+      shopId: targetShopId,
+      isDemo: false,
+    };
+
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void saveUserProfileToFirestore(firebaseUser.uid, {
+        role: 'supplier',
+        name: session.name,
+        phone: session.phone,
+        shopId: session.shopId,
+        supplierId: session.supplierId,
+        warehouseAddress: session.warehouseAddress,
+        lat: session.lat,
+        lng: session.lng,
+        radiusMeters: session.radiusMeters,
+        itemsSupplied: session.itemsSupplied,
+      }).catch(() => {
+        // Non-fatal metadata sync error
+      });
+    }
+
+    saveSupplierAccount(session);
+    saveActiveSupplierSession(session);
+    setSupplierSession(session);
+    setShopState(null);
+    void clearShopStateOffline();
+    setActiveRole('supplier');
+    setPendingVerifiedUser(null);
+    setPendingInviteToken(null);
+    setForceSetup(false);
+    stripCrossRoleUrlParams();
     showToast(`Signed in as ${payload.name} (${payload.radiusMeters}m zone)`);
   };
 
@@ -577,6 +839,7 @@ export default function App() {
       // Ignore storage error
     }
     await clearShopStateOffline();
+    saveActiveSupplierSession(null);
     if (firebaseUser) {
       try {
         await signOutAccount();
@@ -585,52 +848,126 @@ export default function App() {
       }
     }
     setShopState(null);
+    setSupplierSession(null);
+    setActiveRole(null);
+    setPendingInviteToken(null);
+    stripCrossRoleUrlParams();
     setUndoSnapshot(null);
     setActiveChatOrderId(null);
     setMobileNavOpen(false);
     setBellOpen(false);
     setMfaPending(false);
     setSyncStatus(null);
-    setWorkspaceMode('shopkeeper');
-    setPreferredSupplierId('');
     setPendingVerifiedUser(null);
     setForceSetup(false);
     setEntryScreen('landing');
     showToast('Logged out.');
   }, [firebaseUser, showToast]);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (requestedRole: UserRole = 'shopkeeper') => {
     setAuthBusy(true);
     try {
       const user = await signInWithGoogleAccount();
+      const existingProfile = await loadUserProfileFromFirestore(user.uid);
+      const effectiveRole: UserRole = existingProfile?.role || requestedRole;
+
+      if (effectiveRole === 'supplier') {
+        if (existingProfile?.role === 'supplier') {
+          let targetShopId = existingProfile.shopId || 'demo_shop_1';
+          let targetSupplierId = existingProfile.supplierId || `sup_${user.uid}`;
+          if (pendingInviteToken) {
+            const linked = await connectInviteIfNeeded(pendingInviteToken, {
+              name: existingProfile.name || user.displayName || 'Supplier',
+              phone: existingProfile.phone,
+              warehouseAddress: existingProfile.warehouseAddress,
+              lat: existingProfile.lat,
+              lng: existingProfile.lng,
+              radiusMeters: existingProfile.radiusMeters,
+            });
+            if (linked.supplierId) targetSupplierId = linked.supplierId;
+            if (linked.shopId) targetShopId = linked.shopId;
+          }
+          const supSession: SupplierSession = {
+            supplierId: targetSupplierId,
+            ownerUid: user.uid,
+            name: existingProfile.name || user.displayName || 'Supplier',
+            phone: existingProfile.phone || '',
+            warehouseAddress: existingProfile.warehouseAddress,
+            lat: existingProfile.lat ?? 28.5494,
+            lng: existingProfile.lng ?? 77.2732,
+            radiusMeters: existingProfile.radiusMeters ?? 5000,
+            itemsSupplied: existingProfile.itemsSupplied || ['Grocery'],
+            inviteToken: pendingInviteToken || 'demo',
+            shopId: targetShopId,
+            isDemo: false,
+          };
+          setSupplierSession(supSession);
+          saveActiveSupplierSession(supSession);
+          setActiveRole('supplier');
+          setShopState(null);
+          setForceSetup(false);
+          setPendingInviteToken(null);
+          stripCrossRoleUrlParams();
+          showToast(
+            existingProfile.role !== requestedRole
+              ? `Signed in to your registered Supplier account (${user.email})`
+              : `Signed in as ${user.email}`
+          );
+          return;
+        }
+
+        // First-time supplier onboarding
+        setPendingVerifiedUser({
+          ownerName: user.displayName || '',
+          skipStep1: false,
+          role: 'supplier',
+        });
+        setShopState(null);
+        setSupplierSession(null);
+        setForceSetup(true);
+        setEntryScreen('setup');
+        showToast('Signed in with Google. Finish setting up your wholesaler warehouse.');
+        return;
+      }
+
+      // Shopkeeper branch
       const remote = await loadShopFromFirestore(user.uid);
       if (remote) {
         const normalizedRemote: ShopState = {
           ...remote,
+          notes: remote.notes || [],
           isSampleData: remote.transactions.some((tx) => tx.source === 'demo'),
         };
+        if (!existingProfile) {
+          void saveUserProfileToFirestore(user.uid, {
+            role: 'shopkeeper',
+            name: normalizedRemote.shop.ownerName || user.displayName || 'Shopkeeper',
+            phone: normalizedRemote.shop.ownerPhone,
+            shopId: normalizedRemote.shop.id,
+          }).catch(() => {});
+        }
         setShopState(normalizedRemote);
+        setActiveRole('shopkeeper');
+        setSupplierSession(null);
+        saveActiveSupplierSession(null);
         await saveShopStateOffline(normalizedRemote);
         void pushStateToServerHub(normalizedRemote);
         setForceSetup(false);
         setEntryScreen('landing');
-        showToast(`Signed in as ${user.email}`);
-      } else if (shopState && !shopState.isSampleData && shopState.shop.id !== 'demo_shop_1') {
-        const updated: ShopState = {
-          ...shopState,
-          shop: { ...shopState.shop, ownerUid: user.uid, id: `shop_${user.uid}` },
-        };
-        await syncShopStateToFirestore(updated, user.uid);
-        setShopState(updated);
-        await saveShopStateOffline(updated);
-        void pushStateToServerHub(updated);
-        showToast('Shop backed up to Firestore');
+        stripCrossRoleUrlParams();
+        showToast(
+          existingProfile && existingProfile.role !== requestedRole
+            ? `Signed in to your registered Shopkeeper account (${user.email})`
+            : `Signed in as ${user.email}`
+        );
       } else {
         setPendingVerifiedUser({
           ownerName: user.displayName || '',
           skipStep1: false,
+          role: 'shopkeeper',
         });
         setShopState(null);
+        setSupplierSession(null);
         setForceSetup(true);
         setEntryScreen('setup');
         showToast('Signed in with Google. Let us set up your shop.');
@@ -642,22 +979,72 @@ export default function App() {
     }
   };
 
-  const handlePhoneAuthVerified = (payload: {
+  const handlePhoneAuthVerified = async (payload: {
     ownerName: string;
     ownerPhone: string;
     mode: AuthMode;
+    role: UserRole;
   }) => {
+    if (payload.role === 'supplier') {
+      const existingSup = loadSupplierAccount(payload.ownerPhone);
+      if (payload.mode === 'login' && existingSup) {
+        let nextSession: SupplierSession = { ...existingSup };
+        if (pendingInviteToken) {
+          const linked = await connectInviteIfNeeded(pendingInviteToken, {
+            name: existingSup.name,
+            phone: existingSup.phone,
+            warehouseAddress: existingSup.warehouseAddress,
+            lat: existingSup.lat,
+            lng: existingSup.lng,
+            radiusMeters: existingSup.radiusMeters,
+          });
+          nextSession = {
+            ...existingSup,
+            supplierId: linked.supplierId || existingSup.supplierId,
+            shopId: linked.shopId || existingSup.shopId,
+            inviteToken: pendingInviteToken,
+          };
+          saveSupplierAccount(nextSession);
+        }
+        setSupplierSession(nextSession);
+        saveActiveSupplierSession(nextSession);
+        setActiveRole('supplier');
+        setShopState(null);
+        setForceSetup(false);
+        setPendingInviteToken(null);
+        stripCrossRoleUrlParams();
+        showToast(`Welcome back, ${nextSession.name}!`);
+        return;
+      }
+
+      setPendingVerifiedUser({
+        ownerName: payload.ownerName,
+        ownerPhone: payload.ownerPhone,
+        skipStep1: false,
+        role: 'supplier',
+      });
+      setForceSetup(true);
+      setEntryScreen('setup');
+      return;
+    }
+
+    // Shopkeeper phone login / signup
     const existing = loadPhoneAccount(payload.ownerPhone);
     if (payload.mode === 'login' && existing) {
       const restored: ShopState = {
         ...existing,
+        notes: existing.notes || [],
         shop: { ...existing.shop, language },
         isSampleData: existing.transactions.some((tx) => tx.source === 'demo'),
       };
+      setSupplierSession(null);
+      saveActiveSupplierSession(null);
+      setActiveRole('shopkeeper');
       commitState(restored);
       setForceSetup(false);
       setEntryScreen('landing');
       setActiveTab('dashboard');
+      stripCrossRoleUrlParams();
       showToast(`Welcome back, ${restored.shop.ownerName}!`);
       return;
     }
@@ -666,6 +1053,7 @@ export default function App() {
       ownerName: payload.ownerName,
       ownerPhone: payload.ownerPhone,
       skipStep1: true,
+      role: 'shopkeeper',
     });
     setForceSetup(true);
     setEntryScreen('setup');
@@ -696,11 +1084,33 @@ export default function App() {
     );
   }, [shopState, analytics, language]);
 
+  const todayIstKey = getIstTodayKey();
+  const dueNoteReminders = useMemo(() => {
+    if (!shopState) return [];
+    return (shopState.notes || [])
+      .map((note) => ({ note, alertInfo: isNoteAlertDueToday(note, todayIstKey) }))
+      .filter((entry) => !entry.note.done && entry.alertInfo.due);
+  }, [shopState, todayIstKey]);
+  const totalBellCount = dueNoteReminders.length + alerts.length;
+
   useEffect(() => {
-    if (alerts.length > 0) {
+    if (activeRole === 'shopkeeper' && alerts.length > 0) {
       dispatchInventoryPushAlerts(alerts);
     }
-  }, [alerts]);
+  }, [activeRole, alerts]);
+
+  // Trigger browser reminder notifications on reminder day / day-before deliveries
+  useEffect(() => {
+    if (activeRole !== 'shopkeeper' || !shopState?.notes?.length) return;
+    dispatchNoteReminders(shopState.notes);
+    const interval = setInterval(() => {
+      const latestNotes = shopStateRef.current?.notes;
+      if (activeRoleRef.current === 'shopkeeper' && latestNotes?.length) {
+        dispatchNoteReminders(latestNotes);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [activeRole, shopState?.notes]);
 
   const t = TRANSLATIONS[language];
 
@@ -1101,6 +1511,7 @@ export default function App() {
 
   const handleDismissAlert = (alertKey: string) => {
     if (!shopState) return;
+    if (shopState.dismissedAlertKeys.includes(alertKey)) return;
     commitState({
       ...shopState,
       dismissedAlertKeys: [...shopState.dismissedAlertKeys, alertKey],
@@ -1203,6 +1614,272 @@ export default function App() {
     showToast(`Sent stock request to ${newOrder.supplierName}.`);
   };
 
+  // Notebook Note Handlers + DeliveryOrder auto-sync
+  const handleSaveNote = (
+    draft: Omit<ShopNote, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => {
+    if (!shopState) return;
+    const nowIso = new Date().toISOString();
+    const noteId = draft.id || `note_${Date.now()}`;
+    let nextDeliveries = shopState.deliveries;
+    let linkedDeliveryId = draft.linkedDeliveryId;
+
+    if (draft.type === 'delivery' && draft.date) {
+      const matchedSup =
+        (draft.supplierId
+          ? shopState.suppliers.find((s) => s.id === draft.supplierId)
+          : undefined) ||
+        (draft.supplierName
+          ? shopState.suppliers.find((s) =>
+              s.name.toLowerCase().includes(draft.supplierName!.toLowerCase().split(/\s+/)[0])
+            )
+          : undefined);
+      const matchedDel =
+        (linkedDeliveryId
+          ? shopState.deliveries.find(
+              (d) => d.id === linkedDeliveryId && d.status !== 'Delivered'
+            )
+          : undefined) ||
+        shopState.deliveries.find(
+          (d) =>
+            d.status !== 'Delivered' &&
+            ((matchedSup && d.supplierId === matchedSup.id) ||
+              (draft.supplierName &&
+                d.supplierName.toLowerCase().includes(draft.supplierName.toLowerCase().split(/\s+/)[0]))) &&
+            (!draft.itemName ||
+              d.itemName.toLowerCase().includes(draft.itemName.toLowerCase().split(/\s+/)[0]))
+        );
+
+      if (matchedDel) {
+        linkedDeliveryId = matchedDel.id;
+        nextDeliveries = shopState.deliveries.map((d) =>
+          d.id === matchedDel.id
+            ? {
+                ...d,
+                originalDate:
+                  draft.date !== d.expectedDate && !d.originalDate ? d.expectedDate : d.originalDate,
+                expectedDate: draft.date!,
+                updatedBy: 'shopkeeper' as const,
+                updatedAt: nowIso,
+              }
+            : d
+        );
+      } else if (matchedSup || draft.supplierName) {
+        const newDelId = `del_note_${Date.now()}`;
+        linkedDeliveryId = newDelId;
+        const matchedInv = draft.itemName
+          ? shopState.inventory.find((i) =>
+              i.name.toLowerCase().includes(draft.itemName!.toLowerCase().split(/\s+/)[0])
+            )
+          : undefined;
+        const createdDelivery: DeliveryOrder = {
+          id: newDelId,
+          supplierId: matchedSup?.id || 'sup_direct',
+          supplierName: matchedSup?.name || draft.supplierName || 'Wholesaler',
+          itemName: draft.itemName || draft.title,
+          quantity: matchedInv ? Math.max(10, matchedInv.reorderLevel * 2) : 10,
+          unit: matchedInv?.unit || 'pcs',
+          amount: 0,
+          expectedDate: draft.date,
+          status: 'Pending',
+          proposalNote: draft.rawText.slice(0, 200),
+          updatedBy: 'shopkeeper',
+          updatedAt: nowIso,
+        };
+        nextDeliveries = [createdDelivery, ...shopState.deliveries];
+      }
+    }
+
+    const existingIndex = (shopState.notes || []).findIndex((n) => n.id === noteId);
+    const savedNote: ShopNote = {
+      id: noteId,
+      rawText: draft.rawText,
+      title: draft.title,
+      type: draft.type,
+      supplierName: draft.supplierName,
+      supplierId: draft.supplierId,
+      itemName: draft.itemName,
+      date: draft.date,
+      time: draft.time,
+      reminderTime: draft.reminderTime,
+      dayBeforeHeadsUp: draft.dayBeforeHeadsUp,
+      snoozedUntil: draft.snoozedUntil,
+      done: draft.done,
+      linkedDeliveryId,
+      isSample: false,
+      createdAt:
+        existingIndex >= 0 ? (shopState.notes || [])[existingIndex].createdAt : nowIso,
+      updatedAt: nowIso,
+    };
+
+    const nextNotes =
+      existingIndex >= 0
+        ? (shopState.notes || []).map((n) => (n.id === noteId ? savedNote : n))
+        : [savedNote, ...(shopState.notes || [])];
+
+    commitState(
+      {
+        ...shopState,
+        notes: nextNotes,
+        deliveries: nextDeliveries,
+      },
+      { undoLabel: `Saved note: ${savedNote.title}` }
+    );
+    showToast(
+      linkedDeliveryId && draft.type === 'delivery'
+        ? `Saved "${savedNote.title}" & synced delivery schedule.`
+        : `Saved "${savedNote.title}" to Notebook.`
+    );
+  };
+
+  const handleToggleNoteDone = (noteId: string) => {
+    if (!shopState) return;
+    const nowIso = new Date().toISOString();
+    const nextNotes = (shopState.notes || []).map((n) =>
+      n.id === noteId ? { ...n, done: !n.done, updatedAt: nowIso } : n
+    );
+    commitState({ ...shopState, notes: nextNotes });
+  };
+
+  const handleMarkNoteDone = (noteId: string) => {
+    if (!shopState) return;
+    const target = (shopState.notes || []).find((n) => n.id === noteId);
+    const nowIso = new Date().toISOString();
+    const nextNotes = (shopState.notes || []).map((n) =>
+      n.id === noteId ? { ...n, done: true, updatedAt: nowIso } : n
+    );
+    commitState(
+      { ...shopState, notes: nextNotes },
+      target ? { undoLabel: `Completed "${target.title}"` } : undefined
+    );
+    showToast(target ? `Marked "${target.title}" done.` : 'Notification marked done.');
+  };
+
+  const handleSnoozeNote = (noteId: string) => {
+    if (!shopState) return;
+    const target = (shopState.notes || []).find((n) => n.id === noteId);
+    if (!target) return;
+    const todayKey = getIstTodayKey();
+    const baseDate = getEffectiveNoteDate(target) || todayKey;
+    const effectiveBase = baseDate < todayKey ? todayKey : baseDate;
+    const nextDate = addOneDayIso(effectiveBase);
+    const nextNotes = (shopState.notes || []).map((n) =>
+      n.id === noteId
+        ? {
+            ...n,
+            snoozedUntil: nextDate,
+            done: false,
+            reminderTime: n.reminderTime || '09:00',
+            updatedAt: new Date().toISOString(),
+          }
+        : n
+    );
+    commitState({ ...shopState, notes: nextNotes }, { undoLabel: `Snoozed ${target.title}` });
+    showToast(`Snoozed "${target.title}" to ${nextDate}.`);
+  };
+
+  const handleDeleteNote = (noteId: string) => {
+    if (!shopState) return;
+    const target = (shopState.notes || []).find((n) => n.id === noteId);
+    const nextNotes = (shopState.notes || []).filter((n) => n.id !== noteId);
+    commitState(
+      { ...shopState, notes: nextNotes },
+      { undoLabel: target ? `Deleted note "${target.title}"` : 'Deleted note' }
+    );
+    if (firebaseUser && firebaseUser.emailVerified && shopState.shop.id !== 'demo_shop_1') {
+      void deleteShopNoteFromFirestore(shopState.shop.id, noteId).catch(() => {
+        // Offline delete already committed locally
+      });
+    }
+    showToast('Note deleted.');
+  };
+
+  const handleMarkDeliveryNoteReceived = (note: ShopNote) => {
+    if (!shopState) return;
+    const nowIso = new Date().toISOString();
+    const matchedDelivery =
+      (note.linkedDeliveryId &&
+        shopState.deliveries.find((d) => d.id === note.linkedDeliveryId && d.status !== 'Delivered')) ||
+      shopState.deliveries.find(
+        (d) =>
+          d.status !== 'Delivered' &&
+          ((note.supplierId && d.supplierId === note.supplierId) ||
+            (note.supplierName &&
+              d.supplierName.toLowerCase().includes(note.supplierName.toLowerCase().split(/\s+/)[0]))) &&
+          (!note.itemName ||
+            d.itemName.toLowerCase().includes(note.itemName.toLowerCase().split(/\s+/)[0]))
+      );
+
+    if (matchedDelivery) {
+      const qtyToAdd = matchedDelivery.proposedQuantity || matchedDelivery.quantity;
+      const nextDeliveries = shopState.deliveries.map((d) =>
+        d.id === matchedDelivery.id
+          ? {
+              ...d,
+              status: 'Delivered' as const,
+              receivedQuantity: qtyToAdd,
+              updatedBy: 'shopkeeper' as const,
+              updatedAt: nowIso,
+            }
+          : d
+      );
+      let foundItem = false;
+      const nextInventory = shopState.inventory.map((item) => {
+        if (item.name.toLowerCase() === matchedDelivery.itemName.toLowerCase()) {
+          foundItem = true;
+          return {
+            ...item,
+            quantity: item.quantity + qtyToAdd,
+            syncVersion: item.syncVersion + 1,
+            updatedAt: nowIso,
+          };
+        }
+        return item;
+      });
+      if (!foundItem && qtyToAdd > 0) {
+        nextInventory.push({
+          id: `inv_${Date.now()}`,
+          name: matchedDelivery.itemName,
+          category: 'Restocked',
+          quantity: qtyToAdd,
+          unit: matchedDelivery.unit,
+          reorderLevel: Math.max(5, Math.round(qtyToAdd * 0.25)),
+          costPrice:
+            matchedDelivery.amount > 0 && qtyToAdd > 0
+              ? Math.round(matchedDelivery.amount / qtyToAdd)
+              : 0,
+          sellingPrice:
+            matchedDelivery.amount > 0 && qtyToAdd > 0
+              ? Math.round((matchedDelivery.amount / qtyToAdd) * 1.2)
+              : 0,
+          supplierName: matchedDelivery.supplierName,
+          syncVersion: 1,
+          updatedAt: nowIso,
+        });
+      }
+      const nextNotes = (shopState.notes || []).map((n) =>
+        n.id === note.id ? { ...n, done: true, updatedAt: nowIso } : n
+      );
+      commitState(
+        {
+          ...shopState,
+          deliveries: nextDeliveries,
+          inventory: nextInventory,
+          notes: nextNotes,
+        },
+        { undoLabel: `Received ${matchedDelivery.itemName}` }
+      );
+      showToast(`Marked "${note.title}" received & updated inventory.`);
+      return;
+    }
+
+    const nextNotes = (shopState.notes || []).map((n) =>
+      n.id === note.id ? { ...n, done: true, updatedAt: nowIso } : n
+    );
+    commitState({ ...shopState, notes: nextNotes }, { undoLabel: `Completed ${note.title}` });
+    showToast(`Marked "${note.title}" done.`);
+  };
+
   const quotaBanner = gmpQuotaExceeded ? (
     <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
       <span>
@@ -1220,39 +1897,6 @@ export default function App() {
     </div>
   ) : null;
 
-  // Standalone Supplier Portal mode (opened via ?invite=token, ?supplierDemo=1, or role switch)
-  if (portalToken) {
-    return (
-      <>
-        {quotaBanner}
-        <SupplierPortalView
-          inviteToken={portalToken}
-          language={language}
-          onChangeLanguage={handleLanguageChange}
-          onExitToShopkeeper={() => {
-            setPortalToken(null);
-            if (typeof window !== 'undefined' && window.location.search) {
-              window.history.replaceState({}, '', window.location.pathname);
-            }
-            if (shopState?.shop.id) {
-              void fetch(`/api/sync/shop/${encodeURIComponent(shopState.shop.id)}`)
-                .then((r) => (r.ok ? r.json() : null))
-                .then((data: { state?: ShopState } | null) => {
-                  if (data?.state) {
-                    setShopState(data.state);
-                    void saveShopStateOffline(data.state);
-                  }
-                })
-                .catch(() => {
-                  // Ignore offline error
-                });
-            }
-          }}
-        />
-      </>
-    );
-  }
-
   if (booting) {
     return (
       <div className="min-h-screen bg-[#FFF8E7] dark:bg-slate-950 flex items-center justify-center p-6">
@@ -1266,20 +1910,53 @@ export default function App() {
     );
   }
 
-  // Entry screens when no active shop session (or editing setup)
-  if (!shopState || forceSetup) {
+  // Strict Supplier Role View (never renders Shopkeeper sidebar, controls, or switcher)
+  if (activeRole === 'supplier' && supplierSession && !forceSetup) {
+    return (
+      <>
+        {quotaBanner}
+        <SupplierPortalView
+          inviteToken={supplierSession.inviteToken || 'demo'}
+          shopId={supplierSession.shopId}
+          preferredSupplierId={supplierSession.supplierId}
+          supplierProfile={{
+            name: supplierSession.name,
+            phone: supplierSession.phone,
+          }}
+          isSample={supplierSession.isDemo}
+          language={language}
+          theme={theme}
+          onChangeLanguage={handleLanguageChange}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onLogout={() => void handleLogout()}
+        />
+        {toastMsg && (
+          <div className="fixed bottom-5 right-4 z-50 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 text-xs font-medium shadow-lg">
+            <span>{toastMsg}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // Entry screens when no active Shopkeeper or Supplier session (or completing setup)
+  if (activeRole !== 'shopkeeper' || !shopState || forceSetup) {
     if (entryScreen === 'setup' || forceSetup) {
       return (
         <>
           {quotaBanner}
           <ShopSetupWizard
             language={language}
+            theme={theme}
+            lockedRole={pendingVerifiedUser?.role}
             onChangeLanguage={handleLanguageChange}
+            onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             onCompleteSetup={handleCompleteSetup}
             onCompleteSupplierSetup={handleCompleteSupplierSetup}
-            onLaunchInstantDemo={handleLaunchInstantDemo}
-            onLaunchLiveSyncDemo={handleLaunchLiveSyncDemo}
-            onGoogleSignIn={handleGoogleSignIn}
+            onLaunchInstantDemo={handleLaunchShopkeeperDemo}
+            onGoogleSignIn={() =>
+              handleGoogleSignIn(pendingVerifiedUser?.role || 'shopkeeper')
+            }
             onBackToAuth={() => {
               setForceSetup(false);
               setEntryScreen(shopState ? 'landing' : 'auth');
@@ -1291,20 +1968,31 @@ export default function App() {
       );
     }
 
-    if (entryScreen === 'auth') {
+    if (entryScreen === 'auth' || pendingInviteToken) {
       return (
         <>
           {quotaBanner}
           <AuthScreen
             mode={authMode}
             language={language}
+            theme={theme}
             authBusy={authBusy}
+            initialRole={pendingInviteToken ? 'supplier' : 'shopkeeper'}
+            lockRole={Boolean(pendingInviteToken)}
+            inviteShopName={inviteShopName}
             onChangeMode={setAuthMode}
             onChangeLanguage={handleLanguageChange}
-            onBackHome={() => setEntryScreen('landing')}
-            onGoogleContinue={handleGoogleSignIn}
+            onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onBackHome={() => {
+              setPendingInviteToken(null);
+              stripCrossRoleUrlParams();
+              setEntryScreen('landing');
+            }}
+            onGoogleContinue={(role) => handleGoogleSignIn(role)}
             onPhoneVerified={handlePhoneAuthVerified}
-            onContinueAsGuest={() => handleLaunchInstantDemo('kirana')}
+            onContinueAsGuest={(role) =>
+              role === 'supplier' ? handleLaunchSupplierDemo() : handleLaunchShopkeeperDemo('kirana')
+            }
           />
         </>
       );
@@ -1315,7 +2003,9 @@ export default function App() {
         {quotaBanner}
         <LandingPage
           language={language}
+          theme={theme}
           onChangeLanguage={handleLanguageChange}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           onGetStarted={() => {
             setAuthMode('signup');
             setEntryScreen('auth');
@@ -1324,7 +2014,8 @@ export default function App() {
             setAuthMode('login');
             setEntryScreen('auth');
           }}
-          onTryDemo={() => handleLaunchInstantDemo('kirana')}
+          onTryShopkeeperDemo={() => handleLaunchShopkeeperDemo('kirana')}
+          onTrySupplierDemo={() => handleLaunchSupplierDemo()}
         />
       </>
     );
@@ -1333,8 +2024,9 @@ export default function App() {
   // 2FA challenge if enabled on account
   if (mfaPending) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
         {quotaBanner}
+        <div className="flex-1" />
         <TwoFactorModal
           language={language}
           expectedCode={mfaCode}
@@ -1344,6 +2036,7 @@ export default function App() {
             setForceSetup(true);
           }}
         />
+        <StandardFooter language={language} />
       </div>
     );
   }
@@ -1357,20 +2050,17 @@ export default function App() {
     { id: 'sales', label: t.navSales, icon: <IndianRupee className="w-4 h-4" /> },
     { id: 'inventory', label: t.navInventory, icon: <Package className="w-4 h-4" /> },
     { id: 'suppliers', label: t.navSuppliers, icon: <Truck className="w-4 h-4" /> },
+    { id: 'notebook', label: t.navNotebook, icon: <BookOpen className="w-4 h-4" /> },
     { id: 'assistant', label: t.navAssistant, icon: <Bot className="w-4 h-4" /> },
     { id: 'settings', label: t.navSettings, icon: <Settings className="w-4 h-4" /> },
   ];
 
-  const openDemoPortal = (token?: string) => {
-    void pushStateToServerHub(shopState);
-    const targetToken = token || shopState.suppliers[0]?.inviteToken || 'demo';
-    setPortalToken(targetToken);
-  };
-
   const storeTheme = resolveStoreTheme(shopState.shop.shopType, storeThemePref);
   const themeOptions = getAllStoreThemeOptions();
   const hasSampleData = Boolean(
-    shopState.isSampleData || shopState.transactions.some((tx) => tx.source === 'demo')
+    shopState.isSampleData ||
+      shopState.transactions.some((tx) => tx.source === 'demo') ||
+      (shopState.notes || []).some((n) => n.isSample)
   );
 
   return (
@@ -1538,46 +2228,6 @@ export default function App() {
                   ))}
                 </select>
 
-                {/* Workspace Mode Switcher */}
-                <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceMode('shopkeeper')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      workspaceMode === 'shopkeeper'
-                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    <Store className="w-3.5 h-3.5" />
-                    <span>{t.roleShopkeeper}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceMode('supplier')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      workspaceMode === 'supplier'
-                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>Supplier</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceMode('split')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      workspaceMode === 'split'
-                        ? `bg-white dark:bg-slate-900 ${storeTheme.accentText} shadow-xs`
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    <Columns2 className="w-3.5 h-3.5" />
-                    <span>Split Sync</span>
-                  </button>
-                </div>
-
                 {/* Language Switcher */}
                 <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
                   {(['en', 'hinglish', 'hi', 'mr'] as Language[]).map((code) => (
@@ -1615,9 +2265,9 @@ export default function App() {
                     className="relative p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     <Bell className="w-4 h-4" />
-                    {alerts.length > 0 && (
+                    {totalBellCount > 0 && (
                       <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#C1272D] text-white text-[10px] font-mono font-bold flex items-center justify-center">
-                        {alerts.length}
+                        {totalBellCount}
                       </span>
                     )}
                   </button>
@@ -1625,7 +2275,7 @@ export default function App() {
                   {bellOpen && (
                     <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg p-3 z-50 space-y-2">
                       <div className="flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-slate-100 px-1">
-                        <span>{t.alertsTitle}</span>
+                        <span>{t.alertsTitle} ({totalBellCount})</span>
                         <button
                           type="button"
                           onClick={() => setBellOpen(false)}
@@ -1634,23 +2284,79 @@ export default function App() {
                           <X className="w-4 h-4" />
                         </button>
                       </div>
-                      {alerts.length === 0 ? (
+                      {totalBellCount === 0 ? (
                         <p className="text-xs text-slate-500 px-1 py-2">{t.alertsEmpty}</p>
                       ) : (
-                        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                          {alerts.slice(0, 6).map((a) => (
-                            <button
-                              key={a.key}
-                              type="button"
-                              onClick={() => {
-                                setBellOpen(false);
-                                setActiveTab('dashboard');
-                              }}
-                              className="w-full text-left py-2 px-1 hover:bg-slate-50 dark:hover:bg-slate-800 rounded text-xs cursor-pointer"
+                        <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                          {dueNoteReminders.map(({ note, alertInfo }) => (
+                            <div
+                              key={note.id}
+                              className="py-2 px-1 flex items-start justify-between gap-2 text-xs"
                             >
-                              <p className="font-medium text-slate-900 dark:text-slate-100">{a.title}</p>
-                              <p className="text-slate-500 dark:text-slate-400 truncate">{a.detail}</p>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBellOpen(false);
+                                  setActiveTab('notebook');
+                                }}
+                                className="min-w-0 flex-1 text-left hover:underline cursor-pointer"
+                              >
+                                <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                                  {alertInfo.isDayBeforeHeadsUp
+                                    ? language === 'mr'
+                                      ? 'उद्या: '
+                                      : language === 'hi'
+                                      ? 'कल: '
+                                      : language === 'hinglish'
+                                      ? 'Kal: '
+                                      : 'Tomorrow: '
+                                    : `${t.reminderStatusToday}: `}
+                                  {note.title}
+                                </p>
+                                <p className="text-slate-500 dark:text-slate-400 truncate">
+                                  {note.supplierName ? `${note.supplierName} · ` : ''}
+                                  {note.rawText}
+                                </p>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkNoteDone(note.id);
+                                }}
+                                className="px-2 py-1 rounded-md border border-emerald-200 dark:border-emerald-800 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 shrink-0 cursor-pointer"
+                              >
+                                {t.markNoteDoneBtn}
+                              </button>
+                            </div>
+                          ))}
+                          {alerts.slice(0, 6).map((a) => (
+                            <div
+                              key={a.key}
+                              className="py-2 px-1 flex items-start justify-between gap-2 text-xs"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBellOpen(false);
+                                  setActiveTab('dashboard');
+                                }}
+                                className="min-w-0 flex-1 text-left hover:underline cursor-pointer"
+                              >
+                                <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{a.title}</p>
+                                <p className="text-slate-500 dark:text-slate-400 truncate">{a.detail}</p>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDismissAlert(a.key);
+                                }}
+                                className="px-2 py-1 rounded-md border border-emerald-200 dark:border-emerald-800 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 shrink-0 cursor-pointer"
+                              >
+                                {t.markNoteDoneBtn}
+                              </button>
+                            </div>
                           ))}
                         </div>
                       )}
@@ -1682,12 +2388,8 @@ export default function App() {
             </div>
           </header>
 
-          {/* Main Workspace */}
-          <main
-            className={`flex-1 p-4 sm:p-6 w-full mx-auto pb-20 ${
-              workspaceMode === 'split' ? 'max-w-[1600px]' : 'max-w-7xl'
-            }`}
-          >
+          {/* Main Workspace (Shopkeeper Only) */}
+          <main className="flex-1 p-4 sm:p-6 w-full mx-auto pb-6 max-w-7xl">
             {/* Honest Sample Data Indicator & Clear Sample Data Toggle */}
             {hasSampleData && (
               <div className="mb-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-[#FFF4D6]/85 dark:bg-amber-950/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -1710,110 +2412,46 @@ export default function App() {
                 </button>
               </div>
             )}
-            {/* Mobile Workspace Switcher */}
-            <div className="md:hidden mb-4 flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              {(['shopkeeper', 'supplier', 'split'] as WorkspaceMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setWorkspaceMode(mode)}
-                  className={`flex-1 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-                    workspaceMode === mode
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {mode === 'shopkeeper' ? 'Shopkeeper' : mode === 'supplier' ? 'Supplier' : 'Split Sync'}
-                </button>
-              ))}
+
+            {/* Mobile Theme Selector */}
+            <div className="xl:hidden mb-4 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {t.previewThemeLabel}
+              </span>
+              <select
+                value={storeThemePref}
+                onChange={(e) => setStoreThemePref(e.target.value as StoreThemePreference)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
+                {themeOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {workspaceMode === 'supplier' ? (
-              <SupplierPortalView
-                inviteToken={shopState.suppliers[0]?.inviteToken || 'demo'}
-                shopId={shopState.shop.id}
-                preferredSupplierId={preferredSupplierId || undefined}
-                embedded
-                language={language}
-                onChangeLanguage={handleLanguageChange}
-                onExitToShopkeeper={() => setWorkspaceMode('shopkeeper')}
-              />
-            ) : workspaceMode === 'split' && analytics ? (
-              <SplitScreenSyncView
+            {activeTab === 'dashboard' && analytics && (
+              <DashboardView
                 state={shopState}
                 analytics={analytics}
                 alerts={alerts}
                 language={language}
-                onChangeLanguage={handleLanguageChange}
+                storeTheme={storeTheme}
                 onAlertAction={handleAlertAction}
+                onDismissAlert={handleDismissAlert}
+                onMarkDeliveryReceived={(del) => handleMarkDelivered(del)}
+                onSendStockRequest={handleSendStockRequest}
+                onOpenOrderChat={handleOpenOrderChat}
+                onNavigate={setActiveTab}
                 onVerifyIncomingStock={handleVerifyIncomingStock}
                 onOrderBackupPo={handleOrderBackupPo}
-                onQuickReorder={(item) => {
-                  const qty = Math.max(10, item.reorderLevel * 2);
-                  const sup =
-                    shopState.suppliers.find(
-                      (s) => s.name.toLowerCase() === item.supplierName.toLowerCase()
-                    ) || shopState.suppliers[0];
-                  const created: DeliveryOrder = {
-                    id: `del_q_${Date.now()}`,
-                    supplierId: sup?.id || 'sup_direct',
-                    supplierName: sup?.name || item.supplierName,
-                    itemName: item.name,
-                    quantity: qty,
-                    unit: item.unit,
-                    amount: Math.round((item.costPrice || 40) * qty),
-                    expectedDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
-                    status: 'Pending',
-                    autoDraftedByAgent: true,
-                    updatedBy: 'shopkeeper',
-                    updatedAt: new Date().toISOString(),
-                  };
-                  commitState(
-                    { ...shopState, deliveries: [created, ...shopState.deliveries] },
-                    { undoLabel: `Queued PO for ${item.name}` }
-                  );
-                  showToast(`Queued PO (${qty} ${item.unit} ${item.name}) to ${created.supplierName}`);
-                }}
-                onSwitchToFullShopkeeper={() => setWorkspaceMode('shopkeeper')}
+                onToggleNoteDone={handleToggleNoteDone}
+                onMarkNoteDone={handleMarkNoteDone}
+                onSnoozeNote={handleSnoozeNote}
+                onMarkDeliveryNoteReceived={handleMarkDeliveryNoteReceived}
               />
-            ) : (
-              <>
-                {/* Mobile Theme Selector */}
-                <div className="xl:hidden mb-4 flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {t.previewThemeLabel}
-                  </span>
-                  <select
-                    value={storeThemePref}
-                    onChange={(e) => setStoreThemePref(e.target.value as StoreThemePreference)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200"
-                  >
-                    {themeOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {activeTab === 'dashboard' && analytics && (
-                  <DashboardView
-                    state={shopState}
-                    analytics={analytics}
-                    alerts={alerts}
-                    language={language}
-                    storeTheme={storeTheme}
-                    onAlertAction={handleAlertAction}
-                    onDismissAlert={handleDismissAlert}
-                    onMarkDeliveryReceived={(del) => handleMarkDelivered(del)}
-                    onSendStockRequest={handleSendStockRequest}
-                    onOpenOrderChat={handleOpenOrderChat}
-                    onOpenSupplierPortal={() => setWorkspaceMode('supplier')}
-                    onNavigate={setActiveTab}
-                    onVerifyIncomingStock={handleVerifyIncomingStock}
-                    onOrderBackupPo={handleOrderBackupPo}
-                  />
-                )}
+            )}
 
                 {activeTab === 'sales' && analytics && (
                   <SalesUpiView
@@ -1973,8 +2611,22 @@ export default function App() {
                     onRespondCounterProposal={handleRespondCounterProposal}
                     onApplyParsedUpdate={handleApplyParsedUpdate}
                     onOpenOrderChat={handleOpenOrderChat}
-                    onOpenSupplierPortal={(token) => openDemoPortal(token)}
                     onOrderBackupPo={handleOrderBackupPo}
+                  />
+                )}
+
+                {activeTab === 'notebook' && (
+                  <NotebookView
+                    notes={shopState.notes || []}
+                    suppliers={shopState.suppliers}
+                    inventory={shopState.inventory}
+                    language={language}
+                    storeTheme={storeTheme}
+                    onSaveNote={handleSaveNote}
+                    onToggleNoteDone={handleToggleNoteDone}
+                    onSnoozeNote={handleSnoozeNote}
+                    onDeleteNote={handleDeleteNote}
+                    onMarkDeliveryNoteReceived={handleMarkDeliveryNoteReceived}
                   />
                 )}
 
@@ -2008,7 +2660,7 @@ export default function App() {
                       });
                       showToast(enabled ? '2FA verification enabled.' : '2FA verification disabled.');
                     }}
-                    onGoogleSignIn={handleGoogleSignIn}
+                    onGoogleSignIn={() => handleGoogleSignIn('shopkeeper')}
                     onGoogleSignOut={async () => {
                       await signOutAccount();
                       setSyncStatus(null);
@@ -2030,9 +2682,8 @@ export default function App() {
                     onLogout={() => void handleLogout()}
                   />
                 )}
-              </>
-            )}
           </main>
+          <StandardFooter language={language} className="mb-14 lg:mb-0" />
         </div>
       </div>
 
@@ -2084,29 +2735,27 @@ export default function App() {
       />
 
       {/* Mobile Bottom Tab Bar (compact <=15% viewport height) */}
-      {workspaceMode === 'shopkeeper' && (
-        <nav
-          aria-label="Mobile navigation"
-          className={`lg:hidden fixed bottom-0 inset-x-0 z-30 ${storeTheme.headerBg} backdrop-blur-sm border-t ${storeTheme.cardBorder} px-1 py-1.5 grid grid-cols-5 gap-0.5`}
-        >
-          {navItems.slice(0, 5).map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center py-1 rounded-lg text-[10px] font-medium cursor-pointer ${
-                  active ? storeTheme.activeNav : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {item.icon}
-                <span className="truncate max-w-[64px] mt-0.5">{item.label.split(' ')[0]}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      <nav
+        aria-label="Mobile navigation"
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-30 ${storeTheme.headerBg} backdrop-blur-sm border-t ${storeTheme.cardBorder} px-1 py-1.5 grid grid-cols-6 gap-0.5`}
+      >
+        {navItems.slice(0, 6).map((item) => {
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center justify-center py-1 rounded-lg text-[10px] font-medium cursor-pointer ${
+                active ? storeTheme.activeNav : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {item.icon}
+              <span className="truncate max-w-[56px] mt-0.5">{item.label.split(' ')[0]}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

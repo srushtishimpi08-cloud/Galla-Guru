@@ -96,7 +96,7 @@ function normalizeStatus(raw: unknown): DeliveryStatus {
 const shopStore = new Map<string, ShopState>();
 const sseClientsByShop = new Map<string, Set<express.Response>>();
 
-// Pre-seed demo_shop_1 so supplier portal & split-screen demo links work immediately
+// Pre-seed demo_shop_1 so Shopkeeper & Supplier demo portals work immediately
 const initialDemo = createSeededShopState({ id: 'demo_shop_1', shopType: 'kirana' }, 'en');
 shopStore.set(initialDemo.shop.id, initialDemo);
 
@@ -498,6 +498,7 @@ app.post('/api/sync/shop', (req, res) => {
       state.khataAccounts && state.khataAccounts.length > 0
         ? state.khataAccounts
         : existing?.khataAccounts,
+    notes: Array.isArray(state.notes) ? state.notes : existing?.notes || [],
   };
 
   shopStore.set(shopId, nextState);
@@ -618,20 +619,34 @@ app.post('/api/supplier/connect', (req, res) => {
   });
 });
 
-// Supplier Portal snapshot: incoming POs + predicted neighborhood restock risks
+// Supplier Portal snapshot: incoming POs + connected shops directory + predicted restock risks
 app.get('/api/supplier/portal', (req, res) => {
-  const requestedShopId = req.query.shopId ? String(req.query.shopId) : 'demo_shop_1';
+  const requestedShopId = req.query.shopId ? String(req.query.shopId) : '';
   const requestedSupplierId = req.query.supplierId ? String(req.query.supplierId) : '';
+  const requestedSupplierPhone = req.query.supplierPhone ? String(req.query.supplierPhone).replace(/\D/g, '').slice(-10) : '';
   const requestedToken = req.query.token ? String(req.query.token) : '';
 
-  let state = shopStore.get(requestedShopId);
+  let state = requestedShopId ? shopStore.get(requestedShopId) : undefined;
   let matchedSup: Supplier | undefined;
 
   if (requestedToken && requestedToken !== 'demo') {
     const match = findSupplierByInviteToken(requestedToken);
     if (match) {
-      state = match.shopState;
+      if (!state) state = match.shopState;
       matchedSup = match.supplier;
+    }
+  }
+
+  if (!state && requestedSupplierPhone) {
+    for (const sState of shopStore.values()) {
+      const supMatch = sState.suppliers.find(
+        (sup) => sup.phone.replace(/\D/g, '').slice(-10) === requestedSupplierPhone
+      );
+      if (supMatch) {
+        state = sState;
+        matchedSup = matchedSup || supMatch;
+        break;
+      }
     }
   }
 
@@ -641,8 +656,42 @@ app.get('/api/supplier/portal', (req, res) => {
 
   if (!matchedSup) {
     matchedSup =
-      state.suppliers.find((s) => s.id === requestedSupplierId || s.inviteToken === requestedSupplierId) ||
-      state.suppliers[0];
+      state.suppliers.find(
+        (s) =>
+          s.id === requestedSupplierId ||
+          s.inviteToken === requestedSupplierId ||
+          (requestedSupplierPhone && s.phone.replace(/\D/g, '').slice(-10) === requestedSupplierPhone)
+      ) || state.suppliers[0];
+  }
+
+  const targetPhone = (requestedSupplierPhone || matchedSup?.phone || '').replace(/\D/g, '').slice(-10);
+  const connectedShops: Array<{
+    shopId: string;
+    shopName: string;
+    address: string;
+    ownerPhone?: string;
+    supplierId: string;
+    pendingOrdersCount: number;
+  }> = [];
+
+  for (const sState of shopStore.values()) {
+    const sup = sState.suppliers.find(
+      (x) =>
+        (targetPhone && x.phone.replace(/\D/g, '').slice(-10) === targetPhone) ||
+        (matchedSup && (x.id === matchedSup.id || x.name.toLowerCase() === matchedSup.name.toLowerCase()))
+    );
+    if (sup) {
+      connectedShops.push({
+        shopId: sState.shop.id,
+        shopName: sState.shop.shopName,
+        address: sState.shop.address,
+        ownerPhone: sState.shop.ownerPhone,
+        supplierId: sup.id,
+        pendingOrdersCount: sState.deliveries.filter(
+          (d) => d.supplierId === sup.id && d.status !== 'Delivered'
+        ).length,
+      });
+    }
   }
 
   const analytics = computeShopAnalytics(
@@ -661,6 +710,7 @@ app.get('/api/supplier/portal', (req, res) => {
     shop: state.shop,
     supplier: matchedSup,
     allSuppliers: state.suppliers,
+    connectedShops,
     orders: matchedSup ? state.deliveries.filter((d) => d.supplierId === matchedSup!.id) : state.deliveries,
     messages: matchedSup
       ? (state.orderMessages || []).filter((m) => m.supplierId === matchedSup!.id)
@@ -2931,6 +2981,147 @@ app.post('/api/guru/tips', async (req, res) => {
           detail: 'Confirm incoming digital bills in one tap as soon as goods arrive.',
         },
       ],
+    });
+  }
+});
+
+// Parse shopkeeper notebook text (English, Hindi, Marathi or mixed) into structured reminder JSON
+app.post('/api/notes/parse', async (req, res) => {
+  try {
+    const {
+      text,
+      suppliers = [],
+      inventoryItems = [],
+      language = 'en',
+    } = req.body as {
+      text?: string;
+      suppliers?: Array<{ id: string; name: string }>;
+      inventoryItems?: string[];
+      language?: Language;
+    };
+
+    const trimmed = String(text || '').trim();
+    if (!trimmed) {
+      res.status(400).json({ error: 'Please write or speak a note first.' });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini AI key is not configured on the server. Review and save your note manually.',
+      });
+      return;
+    }
+
+    const now = new Date();
+    const todayIst = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+    const weekdayIst = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'long',
+    }).format(now);
+
+    const supplierList = suppliers.map((s) => `${s.name} (id:${s.id})`).join(', ') || 'None yet';
+    const itemList = inventoryItems.slice(0, 40).join(', ') || 'General kirana items';
+
+    const prompt =
+      `Today's date in India (Asia/Kolkata) is ${todayIst} (${weekdayIst}).\n` +
+      `Shopkeeper's preferred UI language: ${language}.\n` +
+      `Known suppliers: ${supplierList}.\n` +
+      `Known inventory items: ${itemList}.\n` +
+      `Shopkeeper note (may be English, Hindi, Marathi, Hinglish, or mixed): "${trimmed}"\n\n` +
+      `Extract structured note details:\n` +
+      `- title: short clear 3-8 word summary.\n` +
+      `- type: one of "delivery", "payment", "order", "general".\n` +
+      `- supplierName: matched supplier name from Known suppliers if referenced (e.g. "Gupta ji" -> "Gupta Wholesale" if in list), or named supplier in text, else empty string.\n` +
+      `- supplierId: matching id from Known suppliers if confident match, else empty string.\n` +
+      `- itemName: item/product if mentioned, else empty string.\n` +
+      `- date: YYYY-MM-DD resolved from relative words ("aaj" = ${todayIst}, "kal"/"udya" = +1 day, "parso"/"parva" = +2 days, "next Monday", "8 tarkhela" = next upcoming 8th day of month, "10 December" = next upcoming Dec 10 from ${todayIst}). Return empty string ONLY if no date or day is mentioned or implied.\n` +
+      `- time: optional 24h HH:mm if time of day is mentioned (e.g. "subah"/"morning" -> "09:30", "sham"/"evening" -> "17:00", "4 pm" -> "16:00"), else empty string.\n` +
+      `- reminderTime: default "09:00" unless an earlier morning time is specified.\n` +
+      `- dayBeforeHeadsUp: true when type is "delivery" and date is present, otherwise false.`;
+
+    const response = await ai.models.generateContent({
+      model: MODEL_ID,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            type: { type: Type.STRING, enum: ['delivery', 'payment', 'order', 'general'] },
+            supplierName: { type: Type.STRING },
+            supplierId: { type: Type.STRING },
+            itemName: { type: Type.STRING },
+            date: { type: Type.STRING },
+            time: { type: Type.STRING },
+            reminderTime: { type: Type.STRING },
+            dayBeforeHeadsUp: { type: Type.BOOLEAN },
+          },
+          required: ['title', 'type', 'dayBeforeHeadsUp'],
+        },
+      },
+    });
+
+    const parsedText = (response.text || '').trim();
+    const parsed = parsedText ? (JSON.parse(parsedText) as Record<string, unknown>) : null;
+    if (!parsed || typeof parsed.title !== 'string') {
+      res.status(502).json({ error: 'Could not extract structured details from the note.' });
+      return;
+    }
+
+    const validDate =
+      typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date.trim())
+        ? parsed.date.trim()
+        : undefined;
+    const validTime =
+      typeof parsed.time === 'string' && /^\d{2}:\d{2}$/.test(parsed.time.trim())
+        ? parsed.time.trim()
+        : undefined;
+    const validReminderTime =
+      typeof parsed.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(parsed.reminderTime.trim())
+        ? parsed.reminderTime.trim()
+        : '09:00';
+    const noteType =
+      parsed.type === 'delivery' ||
+      parsed.type === 'payment' ||
+      parsed.type === 'order' ||
+      parsed.type === 'general'
+        ? parsed.type
+        : 'general';
+
+    res.json({
+      note: {
+        title: String(parsed.title).trim().slice(0, 140),
+        type: noteType,
+        supplierName:
+          typeof parsed.supplierName === 'string' && parsed.supplierName.trim()
+            ? parsed.supplierName.trim().slice(0, 120)
+            : undefined,
+        supplierId:
+          typeof parsed.supplierId === 'string' && parsed.supplierId.trim()
+            ? parsed.supplierId.trim().slice(0, 120)
+            : undefined,
+        itemName:
+          typeof parsed.itemName === 'string' && parsed.itemName.trim()
+            ? parsed.itemName.trim().slice(0, 120)
+            : undefined,
+        date: validDate,
+        time: validTime,
+        reminderTime: validReminderTime,
+        dayBeforeHeadsUp: Boolean(parsed.dayBeforeHeadsUp) && noteType === 'delivery',
+      },
+    });
+  } catch (err) {
+    console.error('Note parse error:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to parse note with Gemini.',
     });
   }
 });

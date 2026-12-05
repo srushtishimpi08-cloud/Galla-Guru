@@ -1,6 +1,8 @@
-import type { SmartAlert } from '../types/shop.ts';
+import { getIstTimeHHMM, getIstTodayKey, isNoteAlertDueToday } from './analytics.ts';
+import type { ShopNote, SmartAlert } from '../types/shop.ts';
 
 const SENT_ALERTS_KEY = 'gg_notified_alerts';
+const SENT_NOTES_KEY = 'gg_notified_notes';
 
 export function isNotificationSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -54,3 +56,51 @@ export function dispatchInventoryPushAlerts(alerts: SmartAlert[]): void {
     }
   }
 }
+
+export function dispatchNoteReminders(notes: ShopNote[]): void {
+  if (!isNotificationSupported() || Notification.permission !== 'granted') return;
+
+  const todayKey = getIstTodayKey();
+  const nowHHMM = getIstTimeHHMM();
+
+  let sentMap: Record<string, string> = {};
+  try {
+    sentMap = JSON.parse(localStorage.getItem(SENT_NOTES_KEY) || '{}') as Record<string, string>;
+  } catch {
+    sentMap = {};
+  }
+
+  let updated = false;
+  for (const note of notes) {
+    const { due, isDayBeforeHeadsUp } = isNoteAlertDueToday(note, todayKey);
+    if (!due) continue;
+
+    const triggerTime = isDayBeforeHeadsUp ? '09:00' : note.reminderTime || '09:00';
+    if (nowHHMM < triggerTime) continue;
+
+    const fireKey = `${note.id}_${todayKey}_${isDayBeforeHeadsUp ? 'heads' : 'day'}`;
+    if (sentMap[fireKey]) continue;
+
+    try {
+      const prefix = isDayBeforeHeadsUp ? 'Tomorrow' : 'Today';
+      new Notification(`Galla Guru (${prefix}): ${note.title}`, {
+        body: note.supplierName ? `${note.supplierName} — ${note.rawText}` : note.rawText,
+        icon: '/pwa-192x192.png',
+        tag: fireKey,
+      });
+      sentMap[fireKey] = new Date().toISOString();
+      updated = true;
+    } catch {
+      // Ignore Notification errors inside restricted contexts
+    }
+  }
+
+  if (updated) {
+    try {
+      localStorage.setItem(SENT_NOTES_KEY, JSON.stringify(sentMap));
+    } catch {
+      // Ignore
+    }
+  }
+}
+

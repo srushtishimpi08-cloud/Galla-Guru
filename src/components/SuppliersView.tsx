@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  ExternalLink,
   Loader2,
   MessageSquare,
   Phone,
@@ -48,7 +47,6 @@ interface SuppliersViewProps {
   onRespondCounterProposal: (order: DeliveryOrder, accept: boolean) => void;
   onApplyParsedUpdate: (proposal: PasteMessageProposal) => void;
   onOpenOrderChat: (order: DeliveryOrder) => void;
-  onOpenSupplierPortal: (token: string) => void;
   onOrderBackupPo?: (order: DeliveryOrder) => void;
 }
 
@@ -64,7 +62,6 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   onRespondCounterProposal,
   onApplyParsedUpdate,
   onOpenOrderChat,
-  onOpenSupplierPortal,
   onOrderBackupPo,
 }) => {
   const t = TRANSLATIONS[language];
@@ -361,16 +358,6 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {suppliers[0] && (
-            <button
-              type="button"
-              onClick={() => onOpenSupplierPortal(suppliers[0].inviteToken || suppliers[0].id)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-semibold hover:bg-blue-100/70 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>{t.openSupplierPortalBtn}</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setSupplierModalOpen(true)}
@@ -955,15 +942,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </a>
               <button
                 type="button"
-                onClick={() => {
-                  const tok = inviteModalSup.inviteToken || inviteModalSup.id;
-                  setInviteModalSup(null);
-                  onOpenSupplierPortal(tok);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                onClick={() => setInviteModalSup(null)}
+                className="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>{t.openSupplierPortalBtn}</span>
+                Done
               </button>
             </div>
           </div>

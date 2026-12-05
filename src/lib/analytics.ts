@@ -4,8 +4,10 @@ import type {
   HeatmapCell,
   InventoryItem,
   Language,
+  NoteReminderStatus,
   OrderChatMessage,
   ShopAnalytics,
+  ShopNote,
   ShopProfile,
   ShopState,
   SmartAlert,
@@ -940,3 +942,94 @@ export function parseCsvTransactions(csvText: string): UpiTransaction[] {
 
   return parsed;
 }
+
+export function getIstTodayKey(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export function getIstTimeHHMM(): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '09:00';
+  }
+}
+
+export function addOneDayIso(dateStr: string): string {
+  const base = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(base.getTime())) return getIstTodayKey();
+  base.setUTCDate(base.getUTCDate() + 1);
+  return base.toISOString().slice(0, 10);
+}
+
+export function getEffectiveNoteDate(note: ShopNote): string | undefined {
+  return note.snoozedUntil || note.date || undefined;
+}
+
+export function getNoteReminderStatus(
+  note: ShopNote,
+  todayKey: string = getIstTodayKey()
+): NoteReminderStatus {
+  if (note.done) return 'done';
+  const eff = getEffectiveNoteDate(note);
+  if (!eff) return 'upcoming';
+  if (eff === todayKey) return 'today';
+  if (eff < todayKey) return 'missed';
+  return 'upcoming';
+}
+
+export function isNoteAlertDueToday(
+  note: ShopNote,
+  todayKey: string = getIstTodayKey()
+): { due: boolean; isDayBeforeHeadsUp: boolean } {
+  if (note.done) return { due: false, isDayBeforeHeadsUp: false };
+  const eff = getEffectiveNoteDate(note);
+  if (!eff) return { due: false, isDayBeforeHeadsUp: false };
+  if (eff === todayKey) {
+    return { due: true, isDayBeforeHeadsUp: false };
+  }
+  if (note.type === 'delivery' && note.dayBeforeHeadsUp !== false && daysDiff(todayKey, eff) === 1) {
+    return { due: true, isDayBeforeHeadsUp: true };
+  }
+  return { due: false, isDayBeforeHeadsUp: false };
+}
+
+export function buildGoogleCalendarUrl(note: ShopNote): string {
+  const effDate = (getEffectiveNoteDate(note) || getIstTodayKey()).replace(/-/g, '');
+  const startHHMM = (note.time || note.reminderTime || '09:00').replace(':', '').slice(0, 4).padEnd(4, '0');
+  const startHr = Math.min(22, Math.max(0, Number(startHHMM.slice(0, 2)) || 9));
+  const startMin = Math.min(59, Math.max(0, Number(startHHMM.slice(2, 4)) || 0));
+  const endHr = startHr + 1;
+  const startStr = `${effDate}T${String(startHr).padStart(2, '0')}${String(startMin).padStart(2, '0')}00`;
+  const endStr = `${effDate}T${String(endHr).padStart(2, '0')}${String(startMin).padStart(2, '0')}00`;
+
+  const detailsParts = [
+    note.rawText,
+    note.supplierName ? `Supplier: ${note.supplierName}` : '',
+    note.itemName ? `Item: ${note.itemName}` : '',
+    'Created with Galla Guru Notebook',
+  ].filter(Boolean);
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: note.title || 'Galla Guru Reminder',
+    dates: `${startStr}/${endStr}`,
+    details: detailsParts.join('\n'),
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+

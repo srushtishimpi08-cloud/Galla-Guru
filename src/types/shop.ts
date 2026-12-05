@@ -1,7 +1,5 @@
 export type Language = 'en' | 'hinglish' | 'hi' | 'mr';
 
-export type WorkspaceMode = 'shopkeeper' | 'supplier' | 'split';
-
 export type ShopType = 'kirana' | 'clothing' | 'medical' | 'electronics' | 'other';
 
 export type UnitType = 'kg' | 'pcs' | 'packet' | 'litre' | 'box' | 'strip';
@@ -267,6 +265,45 @@ export interface GrowthMission {
   payload?: Record<string, unknown>;
 }
 
+export type NoteType = 'delivery' | 'payment' | 'order' | 'general';
+
+export type NoteReminderStatus = 'upcoming' | 'today' | 'done' | 'missed';
+
+export interface ShopNote {
+  id: string;
+  rawText: string;
+  title: string;
+  type: NoteType;
+  supplierId?: string;
+  supplierName?: string;
+  itemName?: string;
+  date?: string; // YYYY-MM-DD
+  time?: string; // HH:mm
+  reminderTime?: string; // HH:mm (default 09:00)
+  dayBeforeHeadsUp?: boolean;
+  snoozedUntil?: string; // YYYY-MM-DD
+  linkedDeliveryId?: string;
+  done: boolean;
+  isSample?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierSession {
+  supplierId?: string;
+  name: string;
+  phone: string;
+  warehouseAddress?: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  itemsSupplied: string[];
+  inviteToken?: string;
+  shopId?: string;
+  ownerUid?: string;
+  isDemo?: boolean;
+}
+
 export interface ShopState {
   shop: ShopProfile;
   inventory: InventoryItem[];
@@ -276,6 +313,7 @@ export interface ShopState {
   deliveries: DeliveryOrder[];
   orderMessages: OrderChatMessage[];
   dismissedAlertKeys: string[];
+  notes?: ShopNote[];
   khataAccounts?: KhataAccount[];
   neighborhoodIntel?: NeighborhoodIntel;
   growthMissions?: GrowthMission[];
